@@ -38,10 +38,10 @@ async def test_base_entity_device_info(mock_coordinator) -> None:
 
     device_info = entity.device_info
 
-    assert device_info["name"] == "Test Blanco Unit"
-    assert device_info["manufacturer"] == "Blanco"
-    assert device_info["model"] == "Unit"
-    assert ("blanco_unit_ha", "AA:BB:CC:DD:EE:FF") in device_info["identifiers"]
+    assert device_info.name == "Test Blanco Unit"
+    assert device_info.manufacturer == "Blanco"
+    assert device_info.model == "Unit"
+    assert ("blanco_unit_ha", "AA:BB:CC:DD:EE:FF") in device_info.identifiers
 
 
 async def test_base_entity_available(mock_coordinator) -> None:
@@ -134,7 +134,7 @@ async def test_base_entity_device_info_identifiers(mock_coordinator) -> None:
     entity = TestEntity(mock_coordinator)
 
     device_info = entity.device_info
-    identifiers = device_info["identifiers"]
+    identifiers = device_info.identifiers
 
     # Should be a set with one tuple
     assert isinstance(identifiers, set)
@@ -152,14 +152,9 @@ async def test_base_entity_device_info_all_fields(mock_coordinator) -> None:
 
     device_info = entity.device_info
 
-    assert "name" in device_info
-    assert "manufacturer" in device_info
-    assert "model" in device_info
-    assert "identifiers" in device_info
-
-    assert device_info["name"] == "Test Blanco Unit"
-    assert device_info["manufacturer"] == "Blanco"
-    assert device_info["model"] == "Unit"
+    assert device_info.name == "Test Blanco Unit"
+    assert device_info.manufacturer == "Blanco"
+    assert device_info.model == "Unit"
 
 
 async def test_base_entity_multiple_instances_same_coordinator(
