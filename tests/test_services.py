@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import probatio
 import pytest
-import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 
@@ -65,7 +65,7 @@ def test_dispense_water_schema_valid():
 def test_dispense_water_schema_invalid_amount():
     """Test dispense water schema with invalid amount."""
     # Below minimum
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         SERVICE_DISPENSE_WATER_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -77,7 +77,7 @@ def test_dispense_water_schema_invalid_amount():
 
 def test_dispense_water_schema_invalid_co2_intensity():
     """Test dispense water schema with invalid CO2 intensity."""
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         SERVICE_DISPENSE_WATER_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -113,7 +113,7 @@ def test_change_pin_schema_default_update_config():
 def test_change_pin_schema_invalid_pin_length():
     """Test change PIN schema with invalid PIN length."""
     # Too short
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         SERVICE_CHANGE_PIN_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -122,7 +122,7 @@ def test_change_pin_schema_invalid_pin_length():
         )
 
     # Too long
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         SERVICE_CHANGE_PIN_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -133,7 +133,7 @@ def test_change_pin_schema_invalid_pin_length():
 
 def test_change_pin_schema_invalid_pin_format():
     """Test change PIN schema with non-numeric PIN."""
-    with pytest.raises(vol.Invalid):
+    with pytest.raises(probatio.Invalid):
         SERVICE_CHANGE_PIN_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -391,8 +391,8 @@ def test_connect_wifi_schema_valid():
 
 
 def test_connect_wifi_schema_missing_ssid():
-    """Test SERVICE_CONNECT_WIFI_SCHEMA with missing ssid raises vol.Invalid."""
-    with pytest.raises(vol.Invalid):
+    """Test SERVICE_CONNECT_WIFI_SCHEMA with missing ssid raises probatio.Invalid."""
+    with pytest.raises(probatio.Invalid):
         SERVICE_CONNECT_WIFI_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
@@ -402,8 +402,8 @@ def test_connect_wifi_schema_missing_ssid():
 
 
 def test_connect_wifi_schema_missing_password():
-    """Test SERVICE_CONNECT_WIFI_SCHEMA with missing password raises vol.Invalid."""
-    with pytest.raises(vol.Invalid):
+    """Test SERVICE_CONNECT_WIFI_SCHEMA with missing password raises probatio.Invalid."""
+    with pytest.raises(probatio.Invalid):
         SERVICE_CONNECT_WIFI_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
