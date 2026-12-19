@@ -53,7 +53,7 @@ jobs:
 
       - name: Upload zip to release
         if: steps.semantic.outputs.new_release_published == 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: v${{ steps.semantic.outputs.new_release_version }}
           files: ${{ github.workspace }}/custom_components/blanco_unit_ha/blanco_unit_ha.zip
