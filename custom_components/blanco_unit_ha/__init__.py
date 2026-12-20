@@ -27,7 +27,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
-from .client import establish_validated_connection, validate_pin
+from .client import (
+    BlancoUnitClientError,
+    establish_validated_connection,
+    validate_pin,
+)
 from .const import (
     BLE_CALLBACK,
     CONF_DEV_ID,
@@ -215,7 +219,7 @@ async def _find_device_by_scanning(
                 result.dev_id,
                 expected_dev_id,
             )
-        except (BleakError, OSError, TimeoutError):
+        except (BleakError, BlancoUnitClientError, OSError, TimeoutError):
             _LOGGER.debug(
                 "Random MAC scan: connection failed for %s",
                 device.address,
@@ -238,13 +242,20 @@ async def _find_device_by_scanning(
     )
 
 
+def _unregister_retry_callback(
+    hass: HomeAssistant, config_entry: BlancoUnitConfigEntry
+) -> None:
+    """Drop the retry callback of an earlier setup attempt, if there is one."""
+    entry_data = hass.data.get(DOMAIN, {}).get(config_entry.entry_id, {})
+    if unregister_ble_callback := entry_data.pop(BLE_CALLBACK, None):
+        _LOGGER.debug("unregister_ble_callback")
+        unregister_ble_callback()
+
+
 def _register_retry_callback(
     hass: HomeAssistant, config_entry: BlancoUnitConfigEntry
 ) -> None:
     """Register a BLE callback to retry setup when device appears."""
-    if hass.data[DOMAIN][config_entry.entry_id].get(BLE_CALLBACK) is not None:
-        return
-
     random_mac = _is_random_mac(config_entry)
 
     def _available_callback(
@@ -293,7 +304,7 @@ async def _resolve_device(
         _LOGGER.debug("async_setup_entry: random MAC, scanning for device")
         return await _find_device_by_scanning(
             hass,
-            pin=str(config_entry.data[CONF_PIN]),
+            pin=str(config_entry.data[CONF_PIN]).zfill(5),
             expected_dev_id=config_entry.data[CONF_DEV_ID],
         )
 
@@ -305,7 +316,6 @@ async def _resolve_device(
 
     if device is None:
         _LOGGER.debug("async_setup_entry device not found")
-        _register_retry_callback(hass, config_entry)
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="error_device_not_found",
@@ -324,37 +334,33 @@ async def async_setup_entry(
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN].setdefault(config_entry.entry_id, {})
+    # Home Assistant does not unload an entry whose setup failed, so the
+    # callback of that attempt is still registered when setup is retried
+    _unregister_retry_callback(hass, config_entry)
 
     try:
         device = await _resolve_device(hass, config_entry)
     except ConfigEntryNotReady:
         _register_retry_callback(hass, config_entry)
         raise
-    except ConfigEntryAuthFailed:
-        raise
-
-    # Registers update listener to update config entry when options are updated.
-    unsub_update_listener = config_entry.add_update_listener(async_reload_entry)
 
     coordinator = BlancoUnitCoordinator(
         hass=hass,
         config_entry=config_entry,
         device=device,
-        unsub_options_update_listener=unsub_update_listener,
     )
     config_entry.runtime_data = coordinator
 
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryAuthFailed as err:
-        # do not reload if setup failed
         _LOGGER.debug("async_setup_entry ConfigEntryAuthFailed %s", str(err))
-        unsub_update_listener()
-        raise err from err
+        # setup is retried with a new coordinator: release this one
+        await coordinator.unload()
+        raise
     except HomeAssistantError as err:
         _LOGGER.debug("async_setup_entry HomeAssistantError %s", str(err))
-        # do not reload if setup failed
-        unsub_update_listener()
+        await coordinator.unload()
         raise ConfigEntryNotReady(
             translation_domain=err.translation_domain,
             translation_key=err.translation_key,
@@ -362,8 +368,7 @@ async def async_setup_entry(
         ) from err
     except Exception as err:
         _LOGGER.debug("async_setup_entry Exception %s", str(err))
-        # do not reload if setup failed
-        unsub_update_listener()
+        await coordinator.unload()
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN,
             translation_key="error_unknown",
@@ -375,27 +380,13 @@ async def async_setup_entry(
     return True
 
 
-async def async_reload_entry(
-    hass: HomeAssistant, config_entry: BlancoUnitConfigEntry
-) -> None:
-    """Reload config entry."""
-    _LOGGER.debug("async_reload_entry called")
-    await async_unload_entry(hass, config_entry)
-    await async_setup_entry(hass, config_entry)
-
-
 async def async_unload_entry(
     hass: HomeAssistant, config_entry: BlancoUnitConfigEntry
 ) -> bool:
     """Unload a config entry."""
     _LOGGER.debug("async_unload_entry")
 
-    entry_data = hass.data[DOMAIN].get(config_entry.entry_id)
-    if entry_data:
-        unregister_ble_callback = entry_data.get(BLE_CALLBACK)
-        if unregister_ble_callback:
-            _LOGGER.debug("unregister_ble_callback")
-            unregister_ble_callback()
+    _unregister_retry_callback(hass, config_entry)
 
     if unload_ok := await hass.config_entries.async_unload_platforms(
         config_entry, PLATFORMS

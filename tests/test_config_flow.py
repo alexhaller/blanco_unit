@@ -343,6 +343,30 @@ async def test_reauth_flow_success(
 
 
 @patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
+async def test_reauth_flow_asks_before_testing_a_pin(
+    mock_validate_pin: AsyncMock, hass: HomeAssistant
+) -> None:
+    """Reauth starts with the entry's data and must not test the rejected PIN."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_MAC,
+        data=MOCKED_CONFIG,
+    )
+    entry.add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id},
+        data=entry.data,
+    )
+
+    assert flow_result["type"] is FlowResultType.FORM
+    assert flow_result["step_id"] == "reauth_confirm"
+    assert not flow_result["errors"]
+    mock_validate_pin.assert_not_called()
+
+
+@patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
 @patch("custom_components.blanco_unit_ha.client.establish_connection")
 @patch(
     "custom_components.blanco_unit_ha.config_flow.bluetooth.async_ble_device_from_address"

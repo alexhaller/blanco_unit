@@ -19,7 +19,11 @@ from homeassistant.components.bluetooth import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import BlancoUnitAuthenticationError, BlancoUnitBluetoothClient
@@ -43,7 +47,6 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
         hass: HomeAssistant,
         config_entry: ConfigEntry,
         device: BLEDevice,
-        unsub_options_update_listener: Callable[[], None],
     ) -> None:
         """Initialize coordinator and setup client."""
         _LOGGER.debug("Startup coordinator for %s", config_entry.data[CONF_MAC])
@@ -71,7 +74,7 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
         )
 
         # Setup listeners
-        self._unsub_options_update_listener = unsub_options_update_listener
+
         self._unsub_unavailable_update_listener = bluetooth.async_track_unavailable(
             hass, self._unavailable_callback, self.address, connectable=True
         )
@@ -181,7 +184,10 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
 
     async def change_pin(self, new_pin: str) -> None:
         """Change the device PIN."""
-        await self._call(self._client.change_pin, new_pin)
+        if not await self._call(self._client.change_pin, new_pin):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="pin_change_rejected"
+            )
         # Disconnect after PIN change as reconnection with new PIN is needed
         await self.disconnect()
 

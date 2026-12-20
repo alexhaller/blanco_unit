@@ -10,7 +10,11 @@ from bleak_retry_connector import BleakConnectionError, BleakNotFoundError
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ServiceValidationError
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.blanco_unit_ha.client import BlancoUnitAuthenticationError
@@ -126,7 +130,6 @@ async def test_coordinator_init(
     hass: HomeAssistant, mock_device, mock_config_entry
 ) -> None:
     """Test coordinator initialization."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -141,9 +144,7 @@ async def test_coordinator_init(
     ):
         mock_client_class.return_value = MagicMock()
 
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         assert coordinator.address == "AA:BB:CC:DD:EE:FF"
         assert coordinator.mac_address == "AA:BB:CC:DD:EE:FF"
@@ -157,7 +158,6 @@ async def test_coordinator_available_callback(
     hass: HomeAssistant, mock_device, mock_config_entry
 ) -> None:
     """Test available callback triggers refresh."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -172,9 +172,7 @@ async def test_coordinator_available_callback(
     ):
         mock_client_class.return_value = MagicMock()
 
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         info = MagicMock(spec=BluetoothServiceInfoBleak)
         info.address = "AA:BB:CC:DD:EE:FF"
@@ -190,7 +188,6 @@ async def test_coordinator_unavailable_callback(
     hass: HomeAssistant, mock_device, mock_config_entry
 ) -> None:
     """Test unavailable callback sets device unavailable."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -208,9 +205,7 @@ async def test_coordinator_unavailable_callback(
         mock_client.mtu_size = 517
         mock_client_class.return_value = mock_client
 
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         # Set initial data
         coordinator.data = BlancoUnitData(
@@ -235,7 +230,6 @@ async def test_coordinator_unload(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test coordinator unload."""
-    unsub_listener = MagicMock()
     unsub_unavailable = MagicMock()
     unsub_available = MagicMock()
 
@@ -253,9 +247,7 @@ async def test_coordinator_unload(
             return_value=unsub_available,
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.unload()
 
@@ -268,7 +260,6 @@ async def test_coordinator_refresh_data(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test refresh_data method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -282,9 +273,7 @@ async def test_coordinator_refresh_data(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         with patch.object(coordinator, "async_request_refresh") as mock_refresh:
             await coordinator.refresh_data()
@@ -297,7 +286,6 @@ async def test_coordinator_disconnect(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test disconnect method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -311,9 +299,7 @@ async def test_coordinator_disconnect(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.disconnect()
 
@@ -324,7 +310,6 @@ async def test_coordinator_set_temperature(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_temperature method."""
-    unsub_listener = MagicMock()
 
     # Update mock to return the temperature we're setting
     mock_client.get_settings = AsyncMock(
@@ -350,9 +335,7 @@ async def test_coordinator_set_temperature(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -370,7 +353,6 @@ async def test_coordinator_set_temperature_verification_failed(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_temperature when verification fails."""
-    unsub_listener = MagicMock()
 
     # Make get_settings return different value than set
     mock_client.get_settings = AsyncMock(
@@ -396,9 +378,7 @@ async def test_coordinator_set_temperature_verification_failed(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -414,7 +394,6 @@ async def test_coordinator_set_water_hardness(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_water_hardness method."""
-    unsub_listener = MagicMock()
 
     # Update mock to return the hardness we're setting
     mock_client.get_settings = AsyncMock(
@@ -440,9 +419,7 @@ async def test_coordinator_set_water_hardness(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -460,7 +437,6 @@ async def test_coordinator_set_water_hardness_verification_failed(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_water_hardness when verification fails."""
-    unsub_listener = MagicMock()
 
     # Make get_settings return different value than set
     mock_client.get_settings = AsyncMock(
@@ -486,9 +462,7 @@ async def test_coordinator_set_water_hardness_verification_failed(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -504,7 +478,6 @@ async def test_coordinator_dispense_water(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test dispense_water method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -518,9 +491,7 @@ async def test_coordinator_dispense_water(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         with patch.object(coordinator, "async_request_refresh") as mock_refresh:
             await coordinator.dispense_water(500, 2)
@@ -534,7 +505,6 @@ async def test_coordinator_change_pin(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test change_pin method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -548,9 +518,7 @@ async def test_coordinator_change_pin(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.change_pin("54321")
 
@@ -562,7 +530,6 @@ async def test_coordinator_set_calibration_still(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_calibration_still method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -576,9 +543,7 @@ async def test_coordinator_set_calibration_still(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -596,7 +561,6 @@ async def test_coordinator_set_calibration_soda(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test set_calibration_soda method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -610,9 +574,7 @@ async def test_coordinator_set_calibration_soda(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -630,7 +592,6 @@ async def test_coordinator_connection_changed(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _connection_changed callback."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -644,9 +605,7 @@ async def test_coordinator_connection_changed(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -663,7 +622,6 @@ async def test_coordinator_async_update_data_success(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test successful data update."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -677,9 +635,7 @@ async def test_coordinator_async_update_data_success(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         data = await coordinator._async_update_data()
 
@@ -697,7 +653,6 @@ async def test_coordinator_async_update_data_auth_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test data update with authentication error."""
-    unsub_listener = MagicMock()
 
     mock_client.get_system_info = AsyncMock(
         side_effect=BlancoUnitAuthenticationError("Auth failed")
@@ -718,9 +673,7 @@ async def test_coordinator_async_update_data_auth_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         with pytest.raises(ConfigEntryAuthFailed):
             await coordinator._async_update_data()
@@ -730,7 +683,6 @@ async def test_coordinator_async_update_data_connection_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test data update with connection error."""
-    unsub_listener = MagicMock()
 
     mock_client.get_system_info = AsyncMock(side_effect=BleakConnectionError("Error"))
 
@@ -746,9 +698,7 @@ async def test_coordinator_async_update_data_connection_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         # Set initial data so _set_unavailable can work properly
         coordinator.data = BlancoUnitData(
@@ -765,7 +715,6 @@ async def test_coordinator_async_update_data_not_found_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test data update with device not found error."""
-    unsub_listener = MagicMock()
 
     mock_client.get_system_info = AsyncMock(side_effect=BleakNotFoundError("Error"))
 
@@ -784,9 +733,7 @@ async def test_coordinator_async_update_data_not_found_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         # Set initial data so _set_unavailable can work properly
         coordinator.data = BlancoUnitData(
@@ -803,7 +750,6 @@ async def test_coordinator_async_update_data_generic_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test data update with generic error."""
-    unsub_listener = MagicMock()
 
     mock_client.get_system_info = AsyncMock(side_effect=ValueError("Error"))
 
@@ -822,9 +768,7 @@ async def test_coordinator_async_update_data_generic_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         # Set initial data so _set_unavailable can work properly
         coordinator.data = BlancoUnitData(
@@ -841,7 +785,6 @@ async def test_coordinator_call_auth_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _call method with authentication error."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -855,9 +798,7 @@ async def test_coordinator_call_auth_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         async def failing_func():
             raise BlancoUnitAuthenticationError("Auth failed")
@@ -870,7 +811,6 @@ async def test_coordinator_call_connection_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _call method with connection error."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -887,9 +827,7 @@ async def test_coordinator_call_connection_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -908,7 +846,6 @@ async def test_coordinator_call_not_found_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _call method with not found error."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -925,9 +862,7 @@ async def test_coordinator_call_not_found_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -946,7 +881,6 @@ async def test_coordinator_call_generic_error(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _call method with generic error."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -963,9 +897,7 @@ async def test_coordinator_call_generic_error(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -984,7 +916,6 @@ async def test_coordinator_set_unavailable_with_no_data(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test _set_unavailable when no data exists yet."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1001,9 +932,7 @@ async def test_coordinator_set_unavailable_with_no_data(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_rediscover_address"
         ) as mock_rediscover,
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = None
 
@@ -1017,7 +946,6 @@ async def test_coordinator_scan_wifi_networks(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test scan_wifi_networks method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1031,9 +959,7 @@ async def test_coordinator_scan_wifi_networks(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         result = await coordinator.scan_wifi_networks()
 
@@ -1046,7 +972,6 @@ async def test_coordinator_connect_wifi(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test connect_wifi method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1060,9 +985,7 @@ async def test_coordinator_connect_wifi(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -1077,7 +1000,6 @@ async def test_coordinator_disconnect_wifi(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test disconnect_wifi method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1091,9 +1013,7 @@ async def test_coordinator_disconnect_wifi(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         coordinator.data = BlancoUnitData(
             connected=True,
@@ -1108,7 +1028,6 @@ async def test_coordinator_allow_cloud_services(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test allow_cloud_services method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1122,9 +1041,7 @@ async def test_coordinator_allow_cloud_services(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.allow_cloud_services("test_id")
 
@@ -1135,7 +1052,6 @@ async def test_coordinator_allow_cloud_services_default_rca(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test allow_cloud_services method with default rca_id."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1149,9 +1065,7 @@ async def test_coordinator_allow_cloud_services_default_rca(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.allow_cloud_services()
 
@@ -1162,7 +1076,6 @@ async def test_coordinator_factory_reset(
     hass: HomeAssistant, mock_device, mock_config_entry, mock_client
 ) -> None:
     """Test factory_reset method."""
-    unsub_listener = MagicMock()
 
     with (
         patch(
@@ -1176,9 +1089,7 @@ async def test_coordinator_factory_reset(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        coordinator = BlancoUnitCoordinator(
-            hass, mock_config_entry, mock_device, unsub_listener
-        )
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
         await coordinator.factory_reset()
 
@@ -1228,3 +1139,30 @@ async def test_pin_is_padded_to_five_digits(
         BlancoUnitCoordinator(hass, mock_config_entry, mock_device, MagicMock())
 
     assert mock_client_class.call_args.kwargs["pin"] == expected
+
+
+async def test_coordinator_change_pin_rejected(
+    hass: HomeAssistant, mock_device, mock_config_entry, mock_client
+) -> None:
+    """A PIN change the unit does not acknowledge is an error, not a success."""
+    mock_client.change_pin = AsyncMock(return_value=False)
+
+    with (
+        patch(
+            "custom_components.blanco_unit_ha.coordinator.BlancoUnitBluetoothClient",
+            return_value=mock_client,
+        ),
+        patch(
+            "custom_components.blanco_unit_ha.coordinator.bluetooth.async_track_unavailable"
+        ),
+        patch(
+            "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
+        ),
+    ):
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
+
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await coordinator.change_pin("54321")
+
+        assert exc_info.value.translation_key == "pin_change_rejected"
+        mock_client.disconnect.assert_not_called()
