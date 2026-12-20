@@ -341,14 +341,15 @@ class _BlancoUnitProtocol:
         """Parse BLE response chunks into JSON."""
         _LOGGER.debug("Parsing response data: %s", raw_chunks)
 
-        if not raw_chunks or raw_chunks[0][0] != 0xFF:
+        # the first chunk starts with a five byte header
+        if not raw_chunks or len(raw_chunks[0]) < 5 or raw_chunks[0][0] != 0xFF:
             raise ValueError("Invalid chunk stream")
 
         msg_id = raw_chunks[0][3]
         payload = bytearray(raw_chunks[0][5:])
 
         for c in raw_chunks[1:]:
-            if c[0] != msg_id:
+            if not c or c[0] != msg_id:
                 raise ValueError("Chunk message ID mismatch")
             payload.extend(c[2:])
 
@@ -357,7 +358,8 @@ class _BlancoUnitProtocol:
             result: dict[str, Any] = json.loads(clean.decode("utf-8"))
             _LOGGER.debug("Parsed response data: %s", result)
             return result
-        except Exception as e:
+        except ValueError as e:
+            # neither UTF-8 nor JSON: both errors are ValueErrors
             _LOGGER.error("JSON parse failed: %s", clean)
             raise ValueError("Failed to parse JSON response") from e
 

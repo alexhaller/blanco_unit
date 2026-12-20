@@ -336,6 +336,24 @@ def test_protocol_parse_response_invalid_json():
         protocol.parse_response([packet])
 
 
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        [],
+        [b""],
+        [b"\xff"],
+        [b"\xff\x00\x01\x0a"],
+        [bytes([0xFF, 0x00, 2, 10, 0x00]) + b"{}", b""],
+    ],
+)
+def test_protocol_parse_response_short_chunk(chunks: list[bytes]) -> None:
+    """A chunk too short for its header is malformed, not an IndexError."""
+    protocol = _BlancoUnitProtocol()
+
+    with pytest.raises(ValueError, match="Invalid chunk stream|message ID mismatch"):
+        protocol.parse_response(chunks)
+
+
 def test_protocol_extract_pars():
     """Test extracting parameters from response."""
     protocol = _BlancoUnitProtocol()
