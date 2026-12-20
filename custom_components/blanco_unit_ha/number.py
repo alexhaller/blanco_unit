@@ -10,7 +10,7 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -40,7 +40,7 @@ NUMBERS: tuple[BlancoUnitNumberEntityDescription, ...] = (
         native_step=1,
         icon="mdi:water",
         entity_category=EntityCategory.CONFIG,
-        native_unit_of_measurement="mL",
+        native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         value_fn=lambda data: required(data.settings).calib_still_wtr,
         set_fn=lambda coordinator, value: coordinator.set_calibration_still(value),
     ),
@@ -52,7 +52,7 @@ NUMBERS: tuple[BlancoUnitNumberEntityDescription, ...] = (
         native_step=1,
         icon="mdi:cup-water",
         entity_category=EntityCategory.CONFIG,
-        native_unit_of_measurement="mL",
+        native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         value_fn=lambda data: required(data.settings).calib_soda_wtr,
         set_fn=lambda coordinator, value: coordinator.set_calibration_soda(value),
     ),

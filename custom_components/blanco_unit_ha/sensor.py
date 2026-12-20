@@ -17,6 +17,7 @@ from homeassistant.const import (
     EntityCategory,
     UnitOfTemperature,
     UnitOfTime,
+    UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -87,7 +88,7 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         key="post_flush_quantity",
         device_class=SensorDeviceClass.VOLUME,
         icon="mdi:water",
-        native_unit_of_measurement="mL",
+        native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).post_flush_quantity,
     ),
@@ -271,7 +272,7 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         key="hot_water_calibration",
         device_class=SensorDeviceClass.VOLUME,
         icon="mdi:water-thermometer",
-        native_unit_of_measurement="mL",
+        native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).calib_hot_wtr,
         choice_all_only=True,
