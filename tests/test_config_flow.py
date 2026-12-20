@@ -277,6 +277,135 @@ async def test_bluetooth_discovery(
     assert flow_result["type"] is FlowResultType.FORM
     assert flow_result["step_id"] == "user"
 
+    flow = hass.config_entries.flow.async_get(flow_result["flow_id"])
+    assert flow["context"]["unique_id"] == MOCKED_CONF_MAC
+    assert flow["context"]["title_placeholders"] == {
+        "name": f"{MOCKED_CONF_NAME} ({MOCKED_CONF_MAC})"
+    }
+
+
+async def test_bluetooth_discovery_of_a_second_unit(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A configured unit does not hide the discovery of another one."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="11:22:33:44:55:66",
+        data={**MOCKED_CONFIG, CONF_MAC: "11:22:33:44:55:66"},
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.FORM
+    assert flow_result["step_id"] == "user"
+
+
+async def test_bluetooth_discovery_same_unit_twice(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A unit that is already offered is not offered a second time."""
+    await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_in_progress"
+
+
+async def test_bluetooth_discovery_already_configured_in_other_case(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """An entry taken over from the old domain may spell its address differently."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_MAC.lower(),
+        data=MOCKED_CONFIG,
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_configured"
+
+
+async def test_bluetooth_discovery_random_address_with_a_unit_set_up(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A changing address cannot tell a new unit from the one that is set up."""
+    mock_discovery.device.details = MagicMock(address_type="random")
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_DEV_ID,
+        data={
+            **MOCKED_CONFIG,
+            CONF_MAC: RANDOM_MAC_PLACEHOLDER,
+            CONF_DEV_ID: MOCKED_CONF_DEV_ID,
+        },
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_configured"
+
+
+@patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
+@patch("custom_components.blanco_unit_ha.client.establish_connection")
+async def test_bluetooth_discovery_creates_the_entry(
+    mock_establish_connection: AsyncMock,
+    mock_validate_pin: AsyncMock,
+    hass: HomeAssistant,
+    mock_discovery,
+    mock_bleak_client,
+) -> None:
+    """The discovered unit is set up under the address the discovery used."""
+    mock_discovery.device = MagicMock(address=MOCKED_CONF_MAC, details={})
+    mock_discovery.device.name = MOCKED_CONF_NAME
+    mock_establish_connection.return_value = mock_bleak_client
+    mock_validate_pin.return_value = PinValidationResult(True, MOCKED_CONF_DEV_ID, 2)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+    with patch("custom_components.blanco_unit_ha.async_setup_entry", return_value=True):
+        configure_result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"],
+            MOCKED_CONFIG,
+        )
+        await hass.async_block_till_done()
+
+    assert configure_result["type"] is FlowResultType.CREATE_ENTRY
+    assert configure_result["result"].unique_id == MOCKED_CONF_MAC
+    assert configure_result["data"][CONF_MAC] == MOCKED_CONF_MAC
+    assert (
+        mock_establish_connection.await_args.kwargs["device"] is mock_discovery.device
+    )
+
 
 async def test_bluetooth_discovery_already_configured(
     hass: HomeAssistant,

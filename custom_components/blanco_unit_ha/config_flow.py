@@ -382,6 +382,9 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Handle a bluetooth device being discovered."""
+        self.context["title_placeholders"] = {
+            "name": f"{discovery_info.name} ({discovery_info.address})"
+        }
         # Offer to take over the old entry of exactly this unit, if there is one
         address = discovery_info.address.upper()
         for legacy in await self._async_legacy_candidates():
@@ -395,9 +398,22 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
             discovery_info,
             discovery_info.advertisement,
         )
-        # Check if the device already exists.
-        await self._async_handle_discovery_without_unique_id()
-        self._abort_if_unique_id_configured()
+        if _has_random_address(discovery_info.device):
+            # Nothing identifies this unit before it is paired: its address
+            # changes. Only offer it while no unit is set up at all, or a
+            # unit that is set up would be offered again and again.
+            await self._async_handle_discovery_without_unique_id()
+        else:
+            # The address is what the user step stores as unique ID: every
+            # unit gets its own flow, which can be ignored on its own.
+            await self.async_set_unique_id(discovery_info.address)
+            self._abort_if_unique_id_configured()
+            # entries taken over from the old domain may differ in case
+            if any(
+                (entry.unique_id or "").upper() == address
+                for entry in self._async_current_entries()
+            ):
+                return self.async_abort(reason="already_configured")
 
         _LOGGER.debug("async_step_bluetooth %s", discovery_info)
         self._discovery_info = discovery_info
@@ -423,7 +439,11 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
                 if result.mac_address == RANDOM_MAC_PLACEHOLDER:
                     await self.async_set_unique_id(result.dev_id)
                 else:
-                    await self.async_set_unique_id(result.mac_address)
+                    # a pending discovery of this unit must not block the
+                    # manual setup; creating the entry closes that flow
+                    await self.async_set_unique_id(
+                        result.mac_address, raise_on_progress=False
+                    )
                 self._abort_if_unique_id_configured()
 
                 # Store MAC address and dev_id in config

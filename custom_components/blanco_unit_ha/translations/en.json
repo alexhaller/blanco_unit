@@ -35,6 +35,7 @@
     }
   },
   "config": {
+    "flow_title": "{name}",
     "error": {
       "invalid_pin_format": "PIN must be exactly 5 digits (00000-99999).",
       "error_device_not_found": "Device not found. Check the MAC address (format XX:XX:XX:XX:XX:XX) and make sure the Blanco Unit is powered on and in Bluetooth range.",
@@ -53,15 +54,6 @@
       "no_legacy_entries": "There is no entry of the old `blanco_unit` integration left to take over. If its folder custom_components/blanco_unit is still installed, remove it and restart first."
     },
     "step": {
-      "bluetooth": {
-        "title": "Configure Discovered Blanco Unit",
-        "description": "Configure your Blanco Unit water dispenser.",
-        "data": {
-          "conf_mac": "MAC Address",
-          "conf_name": "Device Name",
-          "conf_pin": "PIN (5 digits)"
-        }
-      },
       "user": {
         "title": "Add Blanco Unit",
         "description": "Set up your Blanco Unit water dispenser. You can find the MAC address and PIN in the device documentation.",
