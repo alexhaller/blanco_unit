@@ -1,3 +1,18 @@
+## [3.1.2](https://github.com/alexhaller/blanco_unit/compare/v3.1.1...v3.1.2) (2026-12-20)
+
+### Bug Fixes
+
+* clean up after failed setups and report rejected PIN changes ([f9478c0](https://github.com/alexhaller/blanco_unit/commit/f9478c0ef8c763813439c32ddeadcb009632723f))
+* describe scan_protocol_parameters and the dispense amount in the service UI ([a63ea6d](https://github.com/alexhaller/blanco_unit/commit/a63ea6d81a988449146f94636d62ade41e574f3e))
+* discover each unit with a fixed address on its own ([d0234a8](https://github.com/alexhaller/blanco_unit/commit/d0234a8cc312ef911d39bd0692be02cc878ec886))
+* let a rejected PIN through the protocol test and redact its log ([27b8b9c](https://github.com/alexhaller/blanco_unit/commit/27b8b9c150ee79ca9b02ffae45794bec50ccc010))
+* reauthenticate and reconfigure units with a changing MAC address ([9596aac](https://github.com/alexhaller/blanco_unit/commit/9596aacf08472e57cf64bf973974c7885f421c4d))
+* redact what identifies the unit and its network in diagnostics ([06aa074](https://github.com/alexhaller/blanco_unit/commit/06aa07462689f73dd9774e9dcaabd97b9de34695))
+* report a response chunk without header as malformed ([9e57375](https://github.com/alexhaller/blanco_unit/commit/9e57375a7a9d2f8a4b367923a9c42c72d4918d87))
+* report rejected commands and failed requests as device errors ([1b70655](https://github.com/alexhaller/blanco_unit/commit/1b706554458dfc58708bfc8bbdc040aefe2134d5))
+* resolve a service call to the loaded entry of this integration ([c437572](https://github.com/alexhaller/blanco_unit/commit/c437572ce544bcec944e282baa63f9b91046bda5))
+* send one BLE request at a time ([36acc04](https://github.com/alexhaller/blanco_unit/commit/36acc04823776923ca2e0830a3bd4c36de4aecd0))
+
 ## [3.1.1](https://github.com/alexhaller/blanco_unit/compare/v3.1.0...v3.1.1) (2026-11-26)
 
 ### Bug Fixes
