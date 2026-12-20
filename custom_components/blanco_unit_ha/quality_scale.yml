@@ -106,10 +106,7 @@ rules:
       All entities provide useful information and are not noisy.
   entity-translations: done
   exception-translations: done
-  icon-translations:
-    status: exempt
-    comment: |
-      Entities use static icons, no dynamic icon translations needed.
+  icon-translations: done
   reconfiguration-flow: done
   repair-issues:
     status: exempt

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -425,10 +426,20 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Handle re-authentication.
+
+        Home Assistant passes the entry's data here, not user input: the PIN in
+        it is the one that was just rejected, so ask for a new one first.
+        """
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle re-authentication."""
-        _LOGGER.debug("async_step_reauth %s", _loggable(user_input))
+        """Ask for the PIN and check it against the unit."""
+        _LOGGER.debug("async_step_reauth_confirm %s", _loggable(user_input))
         result = ValidationResult(errors={})
         config_entry = self._get_reauth_entry()
         if user_input is not None:
@@ -453,7 +464,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
                     data_updates=data_updates,
                 )
         return self.async_show_form(
-            step_id="reauth",
+            step_id="reauth_confirm",
             data_schema=self.prefilledForm(
                 data=dict(config_entry.data),
                 mac_editable=False,

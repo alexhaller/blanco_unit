@@ -25,6 +25,9 @@ SERVICE_UUID = "847bba10-a31f-41bf-a35f-3f73a22bb307"
 CHARACTERISTIC_UUID = "3b531d4d-ed58-4677-b2fa-1c72a86082cf"
 MTU_SIZE = 200
 
+# Device type of the CHOICE.All (heating, boiler and compressor data)
+DEVICE_TYPE_CHOICE_ALL = 2
+
 # Service Names
 HA_SERVICE_DISPENSE_WATER = "dispense_water"
 HA_SERVICE_CHANGE_PIN = "change_pin"

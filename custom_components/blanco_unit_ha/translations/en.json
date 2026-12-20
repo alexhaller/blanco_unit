@@ -26,6 +26,9 @@
     },
     "not_saved_water_hardness": {
       "message": "Water hardness change was not saved on the device. Expected level {expected} but device shows level {actual}."
+    },
+    "pin_change_rejected": {
+      "message": "The device did not accept the new PIN. The PIN is unchanged."
     }
   },
   "config": {
@@ -66,7 +69,7 @@
           "conf_pin": "PIN (5 digits)"
         }
       },
-      "reauth": {
+      "reauth_confirm": {
         "title": "Re-authenticate Blanco Unit",
         "description": "The device requires re-authentication. Please enter the correct PIN.",
         "data": {

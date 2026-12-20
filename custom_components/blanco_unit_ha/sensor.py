@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
+    SensorEntityDescription,
     SensorStateClass,
 )
 from homeassistant.const import (
@@ -16,13 +20,263 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.typing import StateType
 
 from . import BlancoUnitConfigEntry
 from .base import BlancoUnitBaseEntity
+from .const import DEVICE_TYPE_CHOICE_ALL
 from .coordinator import BlancoUnitCoordinator
+from .data import BlancoUnitData, required
 
 # Read-only: the coordinator already serializes the BLE traffic
 PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class BlancoUnitSensorEntityDescription(SensorEntityDescription):
+    """Describes a Blanco Unit sensor."""
+
+    value_fn: Callable[[BlancoUnitData], StateType]
+    choice_all_only: bool = False
+
+
+SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
+    # Status sensors
+    BlancoUnitSensorEntityDescription(
+        key="filter_remaining",
+        icon="mdi:history",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: required(data.status).filter_rest,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="co2_remaining",
+        icon="mdi:history",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: required(data.status).co2_rest,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="tap_state",
+        icon="mdi:water-pump",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.status).tap_state,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="clean_mode_state",
+        icon="mdi:spray",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.status).clean_mode_state,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="error_bits",
+        icon="mdi:alert-circle",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.status).err_bits,
+    ),
+    # Settings sensors
+    BlancoUnitSensorEntityDescription(
+        key="filter_lifetime",
+        device_class=SensorDeviceClass.DURATION,
+        icon="mdi:calendar-clock",
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).filter_life_tm,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="post_flush_quantity",
+        device_class=SensorDeviceClass.VOLUME,
+        icon="mdi:water",
+        native_unit_of_measurement="mL",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).post_flush_quantity,
+    ),
+    # System info sensors
+    BlancoUnitSensorEntityDescription(
+        key="firmware_main",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.system_info).sw_ver_main_con,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="firmware_comm",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.system_info).sw_ver_comm_con,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="firmware_elec",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.system_info).sw_ver_elec_con,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="device_name",
+        icon="mdi:label",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.system_info).dev_name,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="reset_count",
+        icon="mdi:counter",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_fn=lambda data: required(data.system_info).reset_cnt,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="device_type",
+        icon="mdi:information",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.device_type,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="device_id",
+        icon="mdi:information",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.device_id,
+    ),
+    # Identity sensors
+    BlancoUnitSensorEntityDescription(
+        key="serial_number",
+        icon="mdi:barcode",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.identity).serial_no,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="service_code",
+        icon="mdi:barcode-scan",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.identity).service_code,
+    ),
+    # WiFi sensors
+    BlancoUnitSensorEntityDescription(
+        key="wifi_ssid",
+        icon="mdi:wifi",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).ssid,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="wifi_signal",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).signal,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="ip_address",
+        icon="mdi:ip-network",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).ip,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="ble_mac",
+        icon="mdi:bluetooth",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).ble_mac,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="wifi_mac",
+        icon="mdi:network",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).wifi_mac,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="gateway",
+        icon="mdi:router-network",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).gateway,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="gateway_mac",
+        icon="mdi:router-network",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).gateway_mac,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="subnet",
+        icon="mdi:ip-network-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.wifi_info).subnet,
+    ),
+    # CHOICE.All status sensors
+    BlancoUnitSensorEntityDescription(
+        key="boiler_temp_1",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:thermometer-water",
+        value_fn=lambda data: required(data.status).temp_boil_1,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="boiler_temp_2",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:thermometer-water",
+        value_fn=lambda data: required(data.status).temp_boil_2,
+        choice_all_only=True,
+    ),
+    # Compressor/condenser temperature (hot side of the cooling system):
+    # idles at ~32-34°C, spikes to ~52-55°C while the compressor is running
+    BlancoUnitSensorEntityDescription(
+        key="cooling_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:heat-wave",
+        value_fn=lambda data: required(data.status).temp_comp,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="main_controller_status",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.status).main_controller_status,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="conn_controller_status",
+        icon="mdi:chip",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.status).conn_controller_status,
+        choice_all_only=True,
+    ),
+    # CHOICE.All settings sensors
+    BlancoUnitSensorEntityDescription(
+        key="medium_carbonation_ratio",
+        icon="mdi:gas-cylinder",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).gbl_medium_wtr_ratio,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="classic_carbonation_ratio",
+        icon="mdi:gas-cylinder",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).gbl_classic_wtr_ratio,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="heating_setpoint",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        icon="mdi:thermometer-high",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).set_point_heating,
+        choice_all_only=True,
+    ),
+    BlancoUnitSensorEntityDescription(
+        key="hot_water_calibration",
+        device_class=SensorDeviceClass.VOLUME,
+        icon="mdi:water-thermometer",
+        native_unit_of_measurement="mL",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: required(data.settings).calib_hot_wtr,
+        choice_all_only=True,
+    ),
+)
 
 
 async def async_setup_entry(
@@ -32,787 +286,32 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors for Blanco Unit."""
     coordinator: BlancoUnitCoordinator = config_entry.runtime_data
-
-    entities = [
-        # Status sensors
-        FilterRemainingSensor(coordinator),
-        CO2RemainingSensor(coordinator),
-        TapStateSensor(coordinator),
-        CleanModeStateSensor(coordinator),
-        ErrorBitsSensor(coordinator),
-        # Settings sensors
-        FilterLifetimeSensor(coordinator),
-        PostFlushQuantitySensor(coordinator),
-        # System info sensors
-        FirmwareMainSensor(coordinator),
-        FirmwareCommSensor(coordinator),
-        FirmwareElecSensor(coordinator),
-        DeviceNameSensor(coordinator),
-        ResetCountSensor(coordinator),
-        DeviceTypeSensor(coordinator),
-        DeviceIdSensor(coordinator),
-        # Identity sensors
-        SerialNumberSensor(coordinator),
-        ServiceCodeSensor(coordinator),
-        # WiFi sensors
-        WiFiSSIDSensor(coordinator),
-        WiFiSignalSensor(coordinator),
-        IPAddressSensor(coordinator),
-        BLEMacSensor(coordinator),
-        WiFiMacSensor(coordinator),
-        GatewaySensor(coordinator),
-        GatewayMacSensor(coordinator),
-        SubnetSensor(coordinator),
-    ]
-    # CHOICE.All status sensors
-    entitiesExtended = [
-        BoilerTemp1Sensor(coordinator),
-        BoilerTemp2Sensor(coordinator),
-        CoolingTempSensor(coordinator),
-        MainControllerStatusSensor(coordinator),
-        ConnControllerStatusSensor(coordinator),
-        MediumCarbonationRatioSensor(coordinator),
-        ClassicCarbonationRatioSensor(coordinator),
-        HeatingSetpointSensor(coordinator),
-        HotWaterCalibrationSensor(coordinator),
-    ]
-    if coordinator.data.device_type == 2:
-        entities.extend(entitiesExtended)
-    async_add_entities(entities)
-
-
-# -------------------------------
-# Status Sensors
-# -------------------------------
-
-
-class FilterRemainingSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for remaining filter capacity."""
-
-    _attr_unique_id = "filter_remaining"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:history"
-    _attr_native_unit_of_measurement = PERCENTAGE
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the filter remaining percentage."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.filter_rest
-
-
-class CO2RemainingSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for remaining CO2 capacity."""
-
-    _attr_unique_id = "co2_remaining"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:history"
-    _attr_native_unit_of_measurement = PERCENTAGE
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the CO2 remaining percentage."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.co2_rest
-
-
-class TapStateSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for tap state."""
-
-    _attr_unique_id = "tap_state"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:water-pump"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the tap state."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.tap_state
-
-
-class CleanModeStateSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for clean mode state."""
-
-    _attr_unique_id = "clean_mode_state"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:spray"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the clean mode state."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.clean_mode_state
-
-
-class ErrorBitsSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for error bits."""
-
-    _attr_unique_id = "error_bits"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:alert-circle"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the error bits."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.err_bits
-
-
-# -------------------------------
-# CHOICE.All Status Sensors
-# -------------------------------
-
-
-class BoilerTemp1Sensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for boiler temperature 1 (CHOICE.All only)."""
-
-    _attr_unique_id = "boiler_temp_1"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_icon = "mdi:thermometer-water"
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the boiler temperature 1."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.temp_boil_1
-
-
-class BoilerTemp2Sensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for boiler temperature 2 (CHOICE.All only)."""
-
-    _attr_unique_id = "boiler_temp_2"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_icon = "mdi:thermometer-water"
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the boiler temperature 2."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.temp_boil_2
-
-
-class CoolingTempSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for compressor temperature (CHOICE.All only).
-
-    Measures the compressor/condenser temperature (hot side of cooling system).
-    Idles at ~32-34°C, spikes to ~52-55°C when compressor is running.
-    """
-
-    _attr_unique_id = "cooling_temp"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_icon = "mdi:heat-wave"
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the cooling compartment temperature."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.temp_comp
-
-
-class MainControllerStatusSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for main controller status (CHOICE.All only)."""
-
-    _attr_unique_id = "main_controller_status"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:chip"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the main controller status."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.main_controller_status
-
-
-class ConnControllerStatusSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for connection controller status (CHOICE.All only)."""
-
-    _attr_unique_id = "conn_controller_status"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:chip"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if status is available."""
-        return super().available and self.coordinator.data.status is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the connection controller status."""
-        if self.coordinator.data.status is None:
-            return None
-        return self.coordinator.data.status.conn_controller_status
-
-
-# -------------------------------
-# Settings Sensors
-# -------------------------------
-
-
-class FilterLifetimeSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for filter lifetime."""
-
-    _attr_unique_id = "filter_lifetime"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.DURATION
-    _attr_icon = "mdi:calendar-clock"
-    _attr_native_unit_of_measurement = UnitOfTime.DAYS
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the filter lifetime."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.filter_life_tm
-
-
-class PostFlushQuantitySensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for post flush quantity."""
-
-    _attr_unique_id = "post_flush_quantity"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.VOLUME
-    _attr_icon = "mdi:water"
-    _attr_native_unit_of_measurement = "mL"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the post flush quantity."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.post_flush_quantity
-
-
-# -------------------------------
-# CHOICE.All Settings Sensors
-# -------------------------------
-
-
-class HeatingSetpointSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for heating setpoint temperature (CHOICE.All only)."""
-
-    _attr_unique_id = "heating_setpoint"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_icon = "mdi:thermometer-high"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the heating setpoint temperature."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.set_point_heating
-
-
-class HotWaterCalibrationSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for hot water calibration (CHOICE.All only)."""
-
-    _attr_unique_id = "hot_water_calibration"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.VOLUME
-    _attr_icon = "mdi:water-thermometer"
-    _attr_native_unit_of_measurement = "mL"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the hot water calibration."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.calib_hot_wtr
-
-
-class MediumCarbonationRatioSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for medium carbonation water ratio (CHOICE.All only)."""
-
-    _attr_unique_id = "medium_carbonation_ratio"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:gas-cylinder"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> float | None:
-        """Return the medium carbonation water ratio."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.gbl_medium_wtr_ratio
-
-
-class ClassicCarbonationRatioSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for classic carbonation water ratio (CHOICE.All only)."""
-
-    _attr_unique_id = "classic_carbonation_ratio"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:gas-cylinder"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> float | None:
-        """Return the classic carbonation water ratio."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.gbl_classic_wtr_ratio
-
-
-# -------------------------------
-# System Info Sensors
-# -------------------------------
-
-
-class FirmwareMainSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for main controller firmware version."""
-
-    _attr_unique_id = "firmware_main"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:chip"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if system info is available."""
-        return super().available and self.coordinator.data.system_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the main firmware version."""
-        if self.coordinator.data.system_info is None:
-            return None
-        return self.coordinator.data.system_info.sw_ver_main_con
-
-
-class FirmwareCommSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for communication controller firmware version."""
-
-    _attr_unique_id = "firmware_comm"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:chip"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if system info is available."""
-        return super().available and self.coordinator.data.system_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the comm firmware version."""
-        if self.coordinator.data.system_info is None:
-            return None
-        return self.coordinator.data.system_info.sw_ver_comm_con
-
-
-class FirmwareElecSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for electronic controller firmware version."""
-
-    _attr_unique_id = "firmware_elec"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:chip"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if system info is available."""
-        return super().available and self.coordinator.data.system_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the elec firmware version."""
-        if self.coordinator.data.system_info is None:
-            return None
-        return self.coordinator.data.system_info.sw_ver_elec_con
-
-
-class DeviceNameSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for device name."""
-
-    _attr_unique_id = "device_name"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:label"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if system info is available."""
-        return super().available and self.coordinator.data.system_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the device name."""
-        if self.coordinator.data.system_info is None:
-            return None
-        return self.coordinator.data.system_info.dev_name
-
-
-class ResetCountSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for reset count."""
-
-    _attr_unique_id = "reset_count"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:counter"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_state_class = SensorStateClass.TOTAL_INCREASING
-
-    @property
-    def available(self) -> bool:
-        """Set availability if system info is available."""
-        return super().available and self.coordinator.data.system_info is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the reset count."""
-        if self.coordinator.data.system_info is None:
-            return None
-        return self.coordinator.data.system_info.reset_cnt
-
-
-class DeviceTypeSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for device type."""
-
-    _attr_unique_id = "device_type"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:information"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the device type."""
-        return self.coordinator.data.device_type
-
-
-class DeviceIdSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for device id."""
-
-    _attr_unique_id = "device_id"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:information"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the device id."""
-        return self.coordinator.data.device_id
-
-
-# -------------------------------
-# Identity Sensors
-# -------------------------------
-
-
-class SerialNumberSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for device serial number."""
-
-    _attr_unique_id = "serial_number"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:barcode"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if identity is available."""
-        return super().available and self.coordinator.data.identity is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the serial number."""
-        if self.coordinator.data.identity is None:
-            return None
-        return self.coordinator.data.identity.serial_no
-
-
-class ServiceCodeSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for device service code."""
-
-    _attr_unique_id = "service_code"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:barcode-scan"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if identity is available."""
-        return super().available and self.coordinator.data.identity is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the service code."""
-        if self.coordinator.data.identity is None:
-            return None
-        return self.coordinator.data.identity.service_code
-
-
-# -------------------------------
-# WiFi Sensors
-# -------------------------------
-
-
-class WiFiSSIDSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for WiFi SSID."""
-
-    _attr_unique_id = "wifi_ssid"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:wifi"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the WiFi SSID."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.ssid
-
-
-class WiFiSignalSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for WiFi signal strength."""
-
-    _attr_unique_id = "wifi_signal"
-    _attr_translation_key = _attr_unique_id
-    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
-    _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> int | None:
-        """Return the WiFi signal strength."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.signal
-
-
-class IPAddressSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for IP address."""
-
-    _attr_unique_id = "ip_address"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:ip-network"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the IP address."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.ip
-
-
-class BLEMacSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for BLE MAC address."""
-
-    _attr_unique_id = "ble_mac"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:bluetooth"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the BLE MAC address."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.ble_mac
-
-
-class WiFiMacSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for WiFi MAC address."""
-
-    _attr_unique_id = "wifi_mac"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:network"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the WiFi MAC address."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.wifi_mac
-
-
-class GatewaySensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for gateway IP address."""
-
-    _attr_unique_id = "gateway"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:router-network"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the gateway IP."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.gateway
-
-
-class GatewayMacSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for gateway MAC address."""
-
-    _attr_unique_id = "gateway_mac"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:router-network"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the gateway MAC."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.gateway_mac
-
-
-class SubnetSensor(BlancoUnitBaseEntity, SensorEntity):
-    """Sensor for subnet mask."""
-
-    _attr_unique_id = "subnet"
-    _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:ip-network-outline"
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-
-    @property
-    def available(self) -> bool:
-        """Set availability if wifi info is available."""
-        return super().available and self.coordinator.data.wifi_info is not None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the subnet mask."""
-        if self.coordinator.data.wifi_info is None:
-            return None
-        return self.coordinator.data.wifi_info.subnet
+    choice_all = coordinator.data.device_type == DEVICE_TYPE_CHOICE_ALL
+
+    async_add_entities(
+        BlancoUnitSensor(coordinator, description)
+        for description in SENSORS
+        if choice_all or not description.choice_all_only
+    )
+
+
+class BlancoUnitSensor(BlancoUnitBaseEntity, SensorEntity):
+    """Sensor for one value of the Blanco Unit."""
+
+    entity_description: BlancoUnitSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: BlancoUnitCoordinator,
+        description: BlancoUnitSensorEntityDescription,
+    ) -> None:
+        """Initialize the sensor from its description."""
+        self.entity_description = description
+        self._attr_unique_id = description.key
+        self._attr_translation_key = description.key
+        super().__init__(coordinator)
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the value of the sensor."""
+        return self.entity_description.value_fn(self.coordinator.data)

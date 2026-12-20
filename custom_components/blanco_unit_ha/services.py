@@ -113,7 +113,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_dispense_water(call: ServiceCall) -> None:
         """Handle the dispense_water service call."""
-        _LOGGER.debug("Dispense water service called with data: %s", call.data)
+        _LOGGER.debug(
+            "Dispense water service called for device %s",
+            call.data[HA_SERVICE_ATTR_DEVICE_ID],
+        )
         coordinator = _get_coordinator(hass, call)
         amount_ml = call.data[HA_SERVICE_ATTR_AMOUNT_ML]
         co2_intensity = call.data[HA_SERVICE_ATTR_CO2_INTENSITY]
@@ -192,7 +195,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_scan_wifi_networks(call: ServiceCall) -> dict:
         """Handle the scan_wifi_networks service call."""
-        _LOGGER.debug("Scan WiFi networks service called with data: %s", call.data)
+        _LOGGER.debug(
+            "Scan WiFi networks service called for device %s",
+            call.data[HA_SERVICE_ATTR_DEVICE_ID],
+        )
         coordinator = _get_coordinator(hass, call)
         networks = await coordinator.scan_wifi_networks()
         return {
@@ -226,7 +232,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_allow_cloud_services(call: ServiceCall) -> None:
         """Handle the allow_cloud_services service call."""
-        _LOGGER.debug("Allow cloud services called with data: %s", call.data)
+        _LOGGER.debug(
+            "Allow cloud services called for device %s",
+            call.data[HA_SERVICE_ATTR_DEVICE_ID],
+        )
         coordinator = _get_coordinator(hass, call)
         rca_id = call.data[HA_SERVICE_ATTR_RCA_ID]
         await coordinator.allow_cloud_services(rca_id)

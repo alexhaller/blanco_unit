@@ -2516,3 +2516,35 @@ def test_token_and_salt_are_redacted_in_logs():
 
     assert data["token"] == "**REDACTED**"
     assert data["salt"] == "**REDACTED**"
+
+
+@pytest.mark.asyncio
+async def test_bluetooth_client_transactions_do_not_overlap():
+    """Two requests at once are sent one after the other."""
+    device = BLEDevice(address="AA:BB:CC:DD:EE:FF", name="Test Device", details={})
+    client = BlancoUnitBluetoothClient(
+        pin="12345", device=device, connection_callback=MagicMock()
+    )
+
+    running = 0
+    overlapped = False
+
+    async def send_request(**kwargs):
+        nonlocal running, overlapped
+        running += 1
+        overlapped = overlapped or running > 1
+        await asyncio.sleep(0)
+        running -= 1
+        return {}
+
+    protocol = MagicMock()
+    protocol.send_request = send_request
+    protocol.extract_errors = MagicMock(return_value=[])
+    client._connect = AsyncMock(return_value=MagicMock(protocol=protocol))
+
+    await asyncio.gather(
+        client._execute_transaction(evt_type=7),
+        client._execute_transaction(evt_type=7),
+    )
+
+    assert not overlapped

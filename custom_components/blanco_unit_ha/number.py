@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberEntity, NumberMode
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from homeassistant.components.number import (
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -10,9 +17,46 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import BlancoUnitConfigEntry
 from .base import BlancoUnitBaseEntity
 from .coordinator import BlancoUnitCoordinator
+from .data import BlancoUnitData, required
 
 # Writes go to the device one at a time
 PARALLEL_UPDATES = 1
+
+
+@dataclass(frozen=True, kw_only=True)
+class BlancoUnitNumberEntityDescription(NumberEntityDescription):
+    """Describes a Blanco Unit number."""
+
+    value_fn: Callable[[BlancoUnitData], int]
+    set_fn: Callable[[BlancoUnitCoordinator, int], Awaitable[None]]
+
+
+NUMBERS: tuple[BlancoUnitNumberEntityDescription, ...] = (
+    BlancoUnitNumberEntityDescription(
+        key="calibration_still",
+        mode=NumberMode.BOX,
+        native_min_value=1,
+        native_max_value=1000,
+        native_step=1,
+        icon="mdi:water",
+        entity_category=EntityCategory.CONFIG,
+        native_unit_of_measurement="mL",
+        value_fn=lambda data: required(data.settings).calib_still_wtr,
+        set_fn=lambda coordinator, value: coordinator.set_calibration_still(value),
+    ),
+    BlancoUnitNumberEntityDescription(
+        key="calibration_soda",
+        mode=NumberMode.BOX,
+        native_min_value=1,
+        native_max_value=1000,
+        native_step=1,
+        icon="mdi:cup-water",
+        entity_category=EntityCategory.CONFIG,
+        native_unit_of_measurement="mL",
+        value_fn=lambda data: required(data.settings).calib_soda_wtr,
+        set_fn=lambda coordinator, value: coordinator.set_calibration_soda(value),
+    ),
+)
 
 
 async def async_setup_entry(
@@ -24,68 +68,31 @@ async def async_setup_entry(
     coordinator: BlancoUnitCoordinator = config_entry.runtime_data
 
     async_add_entities(
-        [
-            CalibrationStillNumber(coordinator),
-            CalibrationSodaNumber(coordinator),
-        ]
+        BlancoUnitNumber(coordinator, description) for description in NUMBERS
     )
 
 
-class CalibrationStillNumber(BlancoUnitBaseEntity, NumberEntity):
-    """NumberEntity to set the still water calibration."""
+class BlancoUnitNumber(BlancoUnitBaseEntity, NumberEntity):
+    """Number for one setting of the Blanco Unit."""
 
-    _attr_unique_id = "calibration_still"
-    _attr_translation_key = _attr_unique_id
-    _attr_mode = NumberMode.BOX
-    _attr_native_min_value = 1
-    _attr_native_max_value = 1000
-    _attr_native_step = 1
-    _attr_icon = "mdi:water"
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_native_unit_of_measurement = "mL"
+    entity_description: BlancoUnitNumberEntityDescription
 
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
+    def __init__(
+        self,
+        coordinator: BlancoUnitCoordinator,
+        description: BlancoUnitNumberEntityDescription,
+    ) -> None:
+        """Initialize the number from its description."""
+        self.entity_description = description
+        self._attr_unique_id = description.key
+        self._attr_translation_key = description.key
+        super().__init__(coordinator)
 
     @property
-    def native_value(self) -> float | None:
+    def native_value(self) -> float:
         """Return the state of the entity."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.calib_still_wtr
+        return self.entity_description.value_fn(self.coordinator.data)
 
     async def async_set_native_value(self, value: float) -> None:
-        """Set the calibration value from the UI."""
-        await self.coordinator.set_calibration_still(int(value))
-
-
-class CalibrationSodaNumber(BlancoUnitBaseEntity, NumberEntity):
-    """NumberEntity to set the soda water calibration."""
-
-    _attr_unique_id = "calibration_soda"
-    _attr_translation_key = _attr_unique_id
-    _attr_mode = NumberMode.BOX
-    _attr_native_min_value = 1
-    _attr_native_max_value = 1000
-    _attr_native_step = 1
-    _attr_icon = "mdi:cup-water"
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_native_unit_of_measurement = "mL"
-
-    @property
-    def available(self) -> bool:
-        """Set availability if settings are available."""
-        return super().available and self.coordinator.data.settings is not None
-
-    @property
-    def native_value(self) -> float | None:
-        """Return the state of the entity."""
-        if self.coordinator.data.settings is None:
-            return None
-        return self.coordinator.data.settings.calib_soda_wtr
-
-    async def async_set_native_value(self, value: float) -> None:
-        """Set the calibration value from the UI."""
-        await self.coordinator.set_calibration_soda(int(value))
+        """Set the value from the UI."""
+        await self.entity_description.set_fn(self.coordinator, int(value))

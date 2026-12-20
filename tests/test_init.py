@@ -22,7 +22,6 @@ from custom_components.blanco_unit_ha import (
     _find_device_by_scanning,
     _is_random_mac,
     _register_retry_callback,
-    async_reload_entry,
     async_setup,
     async_setup_entry,
     async_unload_entry,
@@ -68,7 +67,6 @@ async def test_async_setup_entry_success(hass: HomeAssistant) -> None:
     mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
     mock_entry.entry_id = "test_entry_id"
     mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF"}
-    mock_entry.add_update_listener = MagicMock(return_value=MagicMock())
 
     with (
         patch(
@@ -131,14 +129,15 @@ async def test_async_setup_entry_device_not_found_first_time(
 async def test_async_setup_entry_device_not_found_callback_exists(
     hass: HomeAssistant,
 ) -> None:
-    """Test config entry setup when device not found and callback already exists."""
+    """A retried setup replaces the retry callback of the earlier attempt."""
     mock_entry = MagicMock(spec=ConfigEntry)
     mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
     mock_entry.entry_id = "test_entry_id"
     mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF"}
 
+    earlier_unregister = MagicMock()
     hass.data[DOMAIN] = {}
-    hass.data[DOMAIN][mock_entry.entry_id] = {BLE_CALLBACK: MagicMock()}
+    hass.data[DOMAIN][mock_entry.entry_id] = {BLE_CALLBACK: earlier_unregister}
 
     with (
         patch(
@@ -153,8 +152,12 @@ async def test_async_setup_entry_device_not_found_callback_exists(
             await async_setup_entry(hass, mock_entry)
 
         assert exc_info.value.translation_key == "error_device_not_found"
-        # Verify callback was NOT registered again
-        mock_register_callback.assert_not_called()
+        earlier_unregister.assert_called_once()
+        mock_register_callback.assert_called_once()
+        assert (
+            hass.data[DOMAIN][mock_entry.entry_id][BLE_CALLBACK]
+            is mock_register_callback.return_value
+        )
 
 
 async def test_async_setup_entry_ble_callback_triggers_reload(
@@ -209,6 +212,7 @@ async def test_async_setup_entry_auth_failed(hass: HomeAssistant) -> None:
     mock_device.address = "AA:BB:CC:DD:EE:FF"
 
     mock_coordinator = MagicMock()
+    mock_coordinator.unload = AsyncMock()
     mock_coordinator.async_config_entry_first_refresh = AsyncMock(
         side_effect=ConfigEntryAuthFailed("Auth failed")
     )
@@ -218,9 +222,6 @@ async def test_async_setup_entry_auth_failed(hass: HomeAssistant) -> None:
     mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
     mock_entry.entry_id = "test_entry_id"
     mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF"}
-
-    unsub_listener = MagicMock()
-    mock_entry.add_update_listener = MagicMock(return_value=unsub_listener)
 
     with (
         patch(
@@ -235,8 +236,8 @@ async def test_async_setup_entry_auth_failed(hass: HomeAssistant) -> None:
         with pytest.raises(ConfigEntryAuthFailed):
             await async_setup_entry(hass, mock_entry)
 
-        # Verify unsub listener was called
-        unsub_listener.assert_called_once()
+        # Setup is retried with a new coordinator, this one must be released
+        mock_coordinator.unload.assert_awaited_once()
 
 
 async def test_async_setup_entry_home_assistant_error(hass: HomeAssistant) -> None:
@@ -249,15 +250,13 @@ async def test_async_setup_entry_home_assistant_error(hass: HomeAssistant) -> No
     error.translation_key = "test_error"
     error.translation_placeholders = {"key": "value"}
     mock_coordinator.async_config_entry_first_refresh = AsyncMock(side_effect=error)
+    mock_coordinator.unload = AsyncMock()
 
     mock_entry = MagicMock(spec=ConfigEntry)
 
     mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
     mock_entry.entry_id = "test_entry_id"
     mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF"}
-
-    unsub_listener = MagicMock()
-    mock_entry.add_update_listener = MagicMock(return_value=unsub_listener)
 
     with (
         patch(
@@ -273,8 +272,8 @@ async def test_async_setup_entry_home_assistant_error(hass: HomeAssistant) -> No
             await async_setup_entry(hass, mock_entry)
 
         assert exc_info.value.translation_key == "test_error"
-        # Verify unsub listener was called
-        unsub_listener.assert_called_once()
+        # Setup is retried with a new coordinator, this one must be released
+        mock_coordinator.unload.assert_awaited_once()
 
 
 async def test_async_setup_entry_generic_exception(hass: HomeAssistant) -> None:
@@ -283,6 +282,7 @@ async def test_async_setup_entry_generic_exception(hass: HomeAssistant) -> None:
     mock_device.address = "AA:BB:CC:DD:EE:FF"
 
     mock_coordinator = MagicMock()
+    mock_coordinator.unload = AsyncMock()
     mock_coordinator.async_config_entry_first_refresh = AsyncMock(
         side_effect=ValueError("Test error")
     )
@@ -292,9 +292,6 @@ async def test_async_setup_entry_generic_exception(hass: HomeAssistant) -> None:
     mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
     mock_entry.entry_id = "test_entry_id"
     mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF"}
-
-    unsub_listener = MagicMock()
-    mock_entry.add_update_listener = MagicMock(return_value=unsub_listener)
 
     with (
         patch(
@@ -310,28 +307,8 @@ async def test_async_setup_entry_generic_exception(hass: HomeAssistant) -> None:
             await async_setup_entry(hass, mock_entry)
 
         assert exc_info.value.translation_key == "error_unknown"
-        # Verify unsub listener was called
-        unsub_listener.assert_called_once()
-
-
-async def test_async_reload_entry(hass: HomeAssistant) -> None:
-    """Test config entry reload."""
-    mock_entry = MagicMock(spec=ConfigEntry)
-    mock_entry.unique_id = "AA:BB:CC:DD:EE:FF"
-    mock_entry.data = {"conf_pin": 12345}
-
-    with (
-        patch(
-            "custom_components.blanco_unit_ha.async_unload_entry", return_value=True
-        ) as mock_unload,
-        patch(
-            "custom_components.blanco_unit_ha.async_setup_entry", return_value=True
-        ) as mock_setup,
-    ):
-        await async_reload_entry(hass, mock_entry)
-
-        mock_unload.assert_called_once_with(hass, mock_entry)
-        mock_setup.assert_called_once_with(hass, mock_entry)
+        # Setup is retried with a new coordinator, this one must be released
+        mock_coordinator.unload.assert_awaited_once()
 
 
 async def test_async_unload_entry_success(hass: HomeAssistant) -> None:
@@ -818,22 +795,6 @@ async def test_register_retry_callback_static_mac(hass: HomeAssistant) -> None:
         assert filter_dict["address"] == "AA:BB:CC:DD:EE:FF"
 
 
-async def test_register_retry_callback_skips_if_already_registered(
-    hass: HomeAssistant,
-) -> None:
-    """Test _register_retry_callback does not register twice."""
-    entry = _make_random_mac_entry()
-
-    hass.data[DOMAIN] = {}
-    hass.data[DOMAIN][entry.entry_id] = {BLE_CALLBACK: MagicMock()}
-
-    with patch(
-        "custom_components.blanco_unit_ha.bluetooth.async_register_callback"
-    ) as mock_register:
-        _register_retry_callback(hass, entry)
-        mock_register.assert_not_called()
-
-
 async def test_async_setup_entry_random_mac_success(hass: HomeAssistant) -> None:
     """Test config entry setup with random MAC finds device via scanning."""
     mock_device = MagicMock()
@@ -844,7 +805,6 @@ async def test_async_setup_entry_random_mac_success(hass: HomeAssistant) -> None
 
     mock_entry = _make_random_mac_entry()
     mock_entry.title = "Test Blanco"
-    mock_entry.add_update_listener = MagicMock(return_value=MagicMock())
 
     with (
         patch(

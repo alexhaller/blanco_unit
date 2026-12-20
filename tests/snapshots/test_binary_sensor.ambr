@@ -25,7 +25,7 @@
     'options': dict({
     }),
     'original_device_class': <BinarySensorDeviceClass.CONNECTIVITY: 'connectivity'>,
-    'original_icon': 'mdi:bluetooth-connect',
+    'original_icon': None,
     'original_name': 'BLE Connection',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -41,7 +41,6 @@
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'connectivity',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit BLE Connection',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:bluetooth-connect',
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.test_blanco_unit_ble_connection',

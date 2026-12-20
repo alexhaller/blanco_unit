@@ -604,6 +604,9 @@ class BlancoUnitBluetoothClient:
         self._connection_callback = connection_callback
         self._session_data: _BlancoUnitSessionData | None = None
         self._connect_lock = asyncio.Lock()
+        # The unit answers on the characteristic it is written to, so a second
+        # request sent before the first reply is read would get that reply
+        self._transaction_lock = asyncio.Lock()
 
     @property
     def device_id(self) -> str | None:
@@ -718,25 +721,26 @@ class BlancoUnitBluetoothClient:
         pars: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Execute a request-response transaction."""
-        session_data = await self._connect()
+        async with self._transaction_lock:
+            session_data = await self._connect()
 
-        try:
-            response = await session_data.protocol.send_request(
-                client=session_data.client,
-                pin=self._pin,
-                dev_id=session_data.dev_id,
-                dev_type=session_data.dev_type,
-                evt_type=evt_type,
-                ctrl=ctrl,
-                pars=pars,
-            )
-        except BaseException as err:
-            if isinstance(err, BlancoUnitGattTimeoutError):
-                await _remove_device(session_data.client)
-            # the link may be half dead, reconnect on the next call
-            with contextlib.suppress(Exception):
-                await self.disconnect()
-            raise
+            try:
+                response = await session_data.protocol.send_request(
+                    client=session_data.client,
+                    pin=self._pin,
+                    dev_id=session_data.dev_id,
+                    dev_type=session_data.dev_type,
+                    evt_type=evt_type,
+                    ctrl=ctrl,
+                    pars=pars,
+                )
+            except BaseException as err:
+                if isinstance(err, BlancoUnitGattTimeoutError):
+                    await _remove_device(session_data.client)
+                # the link may be half dead, reconnect on the next call
+                with contextlib.suppress(Exception):
+                    await self.disconnect()
+                raise
 
         # Check for errors
         errors = session_data.protocol.extract_errors(response)
@@ -1021,7 +1025,7 @@ class BlancoUnitBluetoothClient:
         Returns:
             True if successful.
         """
-        _LOGGER.info("Allowing cloud services (rca_id=%s)", rca_id)
+        _LOGGER.info("Allowing cloud services")
         req = _AllowCloudServicesPars(rca_id=rca_id)
         resp = await self._execute_transaction(evt_type=7, ctrl=14, pars=req.to_pars())
         return resp.get("type") == 2
