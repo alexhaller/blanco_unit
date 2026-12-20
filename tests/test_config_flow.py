@@ -18,6 +18,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.blanco_unit_ha.client import PinValidationResult
+from custom_components.blanco_unit_ha.config_flow import _has_random_address
 from custom_components.blanco_unit_ha.const import (
     CONF_DEV_ID,
     CONF_ERROR,
@@ -550,6 +551,102 @@ async def test_reauth_flow_wrong_device(
 
     assert configure_result["type"] is FlowResultType.ABORT
     assert configure_result["reason"] == "wrong_device"
+
+
+def _bluez_device(address_type: str) -> MagicMock:
+    """Return a device the way BlueZ and habluetooth's HCI scanner describe it."""
+    device = MagicMock()
+    device.address = MOCKED_CONF_MAC
+    device.name = MOCKED_CONF_NAME
+    device.details = {
+        "path": "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF",
+        "address_type": 2 if address_type == "random" else 1,
+        "props": {"Adapter": "/org/bluez/hci0", "AddressType": address_type},
+    }
+    return device
+
+
+@pytest.mark.parametrize(
+    ("address_type", "random"), [("random", True), ("public", False)]
+)
+def test_random_address_of_a_bluez_device(address_type: str, random: bool) -> None:
+    """BlueZ details are a dict; the address type is in its props."""
+    assert _has_random_address(_bluez_device(address_type)) is random
+
+
+def test_device_without_address_type_has_a_fixed_address() -> None:
+    device = MagicMock()
+    device.details = {"source": "esphome-proxy"}
+
+    assert _has_random_address(device) is False
+
+
+@patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
+@patch("custom_components.blanco_unit_ha.client.establish_connection")
+@patch(
+    "custom_components.blanco_unit_ha.config_flow.bluetooth.async_ble_device_from_address"
+)
+async def test_user_flow_stores_a_random_address_unit_by_device_id(
+    mock_device_from_address: AsyncMock,
+    mock_establish_connection: AsyncMock,
+    mock_validate_pin: AsyncMock,
+    hass: HomeAssistant,
+    mock_bleak_client,
+) -> None:
+    mock_device_from_address.return_value = _bluez_device("random")
+    mock_establish_connection.return_value = mock_bleak_client
+    mock_validate_pin.return_value = PinValidationResult(True, MOCKED_CONF_DEV_ID, 2)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    with patch("custom_components.blanco_unit_ha.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"], MOCKED_CONFIG
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MOCKED_CONF_DEV_ID
+    assert result["data"][CONF_MAC] == RANDOM_MAC_PLACEHOLDER
+
+
+@patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
+@patch("custom_components.blanco_unit_ha.client.establish_connection")
+@patch(
+    "custom_components.blanco_unit_ha.config_flow.bluetooth.async_ble_device_from_address"
+)
+async def test_reauth_keeps_the_address_of_an_entry_set_up_by_it(
+    mock_device_from_address: AsyncMock,
+    mock_establish_connection: AsyncMock,
+    mock_validate_pin: AsyncMock,
+    hass: HomeAssistant,
+    mock_bleak_client,
+) -> None:
+    """Up to v3.1 BlueZ units were never detected as random: keep such entries."""
+    mock_device_from_address.return_value = _bluez_device("random")
+    mock_establish_connection.return_value = mock_bleak_client
+    mock_validate_pin.return_value = PinValidationResult(True, MOCKED_CONF_DEV_ID, 2)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_MAC,
+        data={**MOCKED_CONFIG, CONF_DEV_ID: MOCKED_CONF_DEV_ID},
+    )
+    entry.add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}
+    )
+    with patch("custom_components.blanco_unit_ha.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"], {**MOCKED_CONFIG, CONF_PIN: "54321"}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.unique_id == MOCKED_CONF_MAC
+    assert entry.data[CONF_MAC] == MOCKED_CONF_MAC
 
 
 def _random_mac_entry(hass: HomeAssistant) -> MockConfigEntry:

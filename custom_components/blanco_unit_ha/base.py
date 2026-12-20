@@ -28,12 +28,21 @@ class BlancoUnitBaseEntity(CoordinatorEntity[BlancoUnitCoordinator]):
 
     @cached_property
     def device_info(self) -> DeviceInfo:
-        """Return device information."""
+        """Return device information.
+
+        The device is identified by the entry's unique ID: the address for a
+        unit with a fixed MAC, the device ID for one whose address changes.
+        """
         return DeviceInfo(
             name=self.coordinator.name,
             manufacturer="Blanco",
             model="Unit",
-            identifiers={(DOMAIN, self.coordinator.address)},
+            identifiers={
+                (
+                    DOMAIN,
+                    self.coordinator.config_entry.unique_id or self.coordinator.address,
+                )
+            },
         )
 
     @property

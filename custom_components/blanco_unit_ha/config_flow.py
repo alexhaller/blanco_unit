@@ -63,8 +63,17 @@ def _loggable(data: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def _has_random_address(device: BLEDevice) -> bool:
     """Check if the device uses BLE privacy: its address then changes."""
-    address_type = str(getattr(device.details, "address_type", "")).lower()
-    return address_type in ("random", "random_static", "random_resolvable")
+    details = device.details
+    if isinstance(details, dict):
+        # BlueZ, also adverts habluetooth reads off the raw HCI socket
+        address_type = details.get("props", {}).get("AddressType", "")
+    else:
+        address_type = getattr(details, "address_type", "")
+    return str(address_type).lower() in (
+        "random",
+        "random_static",
+        "random_resolvable",
+    )
 
 
 @dataclass
@@ -167,7 +176,10 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
             device = self._find_device(user_input[CONF_MAC])
             if device is None:
                 return ValidationResult({CONF_ERROR: "error_device_not_found"})
-            return await self._async_test_connection(device, pin_str)
+            # an entry set up by its address keeps it, or its unique ID changes
+            return await self._async_test_connection(
+                device, pin_str, keep_address=entry is not None
+            )
         except BlancoUnitAuthenticationError as err:
             _LOGGER.warning("Authentication failed during validation: %s", err)
             return ValidationResult({CONF_ERROR: "error_invalid_authentication"})
@@ -221,12 +233,15 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_test_connection(
-        self, device: BLEDevice, pin: str
+        self, device: BLEDevice, pin: str, keep_address: bool = False
     ) -> ValidationResult:
-        """Connect to the device and check that it accepts the PIN."""
+        """Connect to the device and check that it accepts the PIN.
+
+        keep_address stores the address even for a unit with a random address.
+        """
         # Check if device has randomized MAC address
         # BLEDevice.address can be random if device uses BLE privacy
-        has_random_mac = _has_random_address(device)
+        has_random_mac = not keep_address and _has_random_address(device)
         mac_to_store = RANDOM_MAC_PLACEHOLDER if has_random_mac else device.address
 
         _LOGGER.debug(

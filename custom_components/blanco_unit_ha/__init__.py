@@ -16,7 +16,7 @@ from homeassistant.components.bluetooth import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, split_entity_id
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -25,6 +25,7 @@ from homeassistant.exceptions import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
@@ -58,6 +59,10 @@ PLATFORMS: list[Platform] = [
 ]
 
 type BlancoUnitConfigEntry = ConfigEntry[BlancoUnitCoordinator]
+
+# Keys of the temperature selects up to v3.1, number entities since v3.2
+TEMPERATURE_SELECT_KEYS = ("temperature", "heating_temperature")
+ISSUE_TEMPERATURE_SELECTS_REPLACED = "temperature_selects_replaced"
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -149,6 +154,122 @@ async def _async_migrate_unique_ids(
         return {"new_unique_id": prefix + entity.unique_id}
 
     await er.async_migrate_entries(hass, entry.entry_id, _migrate)
+
+
+@callback
+def _async_migrate_device_identifier(
+    hass: HomeAssistant, entry: BlancoUnitConfigEntry
+) -> None:
+    """Identify the unit's device by the entry's unique ID instead of its address.
+
+    Up to v3.1 the device was identified by the address the unit was found at.
+    That address changes for a unit with a random MAC, and each new one created
+    another device. Keeps the device's ID, area, name and entities. Runs on
+    every setup and does nothing once the device carries the unique ID.
+    """
+    if entry.unique_id is None:
+        return
+    device_registry = dr.async_get(hass)
+    stable = (DOMAIN, entry.unique_id)
+    if device_registry.async_get_device_by_identifier(stable, entry.entry_id):
+        return
+    devices = [
+        device
+        for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id)
+        if any(domain == DOMAIN for domain, _ in device.identifiers)
+    ]
+    if not devices:
+        return
+    # A unit with a random MAC may have left a device per address behind; its
+    # entities moved along to the newest one, which is the one the user sees.
+    entity_registry = er.async_get(hass)
+    device = max(
+        devices,
+        key=lambda device: (
+            len(
+                er.async_entries_for_device(
+                    entity_registry, device.id, include_disabled_entities=True
+                )
+            ),
+            device.modified_at,
+        ),
+    )
+    try:
+        device_registry.async_update_device(
+            device.id,
+            new_identifiers={
+                identifier
+                for identifier in device.identifiers
+                if identifier[0] != DOMAIN
+            }
+            | {stable},
+        )
+    except dr.DeviceIdentifierCollisionError:
+        _LOGGER.warning(
+            "Device of %s keeps its address as identifier: %s is taken",
+            entry.title,
+            stable,
+        )
+
+
+@callback
+def _async_replace_temperature_selects(
+    hass: HomeAssistant, entry: BlancoUnitConfigEntry
+) -> None:
+    """Replace the registry entries of the temperature selects by numbers.
+
+    The temperatures are number entities since v3.2. An entity cannot change
+    its domain, so the select entries go and the number entries are created
+    with the same unique ID and object ID: select.x becomes number.x, with the
+    user's name, icon, area, labels and disabled or hidden state. A repair
+    issue names the entity IDs that changed. Runs on every setup and does
+    nothing once no select is left, also for entries taken over from v2.
+    """
+    registry = er.async_get(hass)
+    replaced: list[str] = []
+    for key in TEMPERATURE_SELECT_KEYS:
+        unique_id = f"{entry.unique_id}_{key}"
+        if (
+            select_id := registry.async_get_entity_id(
+                Platform.SELECT, DOMAIN, unique_id
+            )
+        ) is None or (select := registry.async_get(select_id)) is None:
+            continue
+        registry.async_remove(select_id)
+        number = registry.async_get_or_create(
+            Platform.NUMBER,
+            DOMAIN,
+            unique_id,
+            config_entry=entry,
+            device_id=select.device_id,
+            suggested_object_id=split_entity_id(select_id)[1],
+            disabled_by=select.disabled_by,
+            hidden_by=select.hidden_by,
+        )
+        number = registry.async_update_entity(
+            number.entity_id,
+            aliases=select.aliases,
+            area_id=select.area_id,
+            categories=select.categories,
+            icon=select.icon,
+            labels=select.labels,
+            name=select.name,
+        )
+        replaced.append(f"- `{select_id}` → `{number.entity_id}`")
+    if not replaced:
+        return
+    _LOGGER.info("Replaced the temperature selects of %s by numbers", entry.title)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE_TEMPERATURE_SELECTS_REPLACED}_{entry.entry_id}",
+        config_entry_id=entry.entry_id,
+        is_fixable=True,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=ISSUE_TEMPERATURE_SELECTS_REPLACED,
+        translation_placeholders={"name": entry.title, "entities": "\n".join(replaced)},
+    )
 
 
 def _is_random_mac(config_entry: BlancoUnitConfigEntry) -> bool:
@@ -348,6 +469,8 @@ async def async_setup_entry(
     """Set up Blanco Unit Integration from a config entry."""
     await _async_adopt_legacy_entry(hass, config_entry)
     await _async_migrate_unique_ids(hass, config_entry)
+    _async_migrate_device_identifier(hass, config_entry)
+    _async_replace_temperature_selects(hass, config_entry)
     _LOGGER.debug("async_setup_entry called with config_entry: %s", config_entry)
 
     hass.data.setdefault(DOMAIN, {})
