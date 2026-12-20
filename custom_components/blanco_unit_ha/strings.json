@@ -1,0 +1,401 @@
+{
+  "exceptions": {
+    "device_not_found": {
+      "message": "Device with ID {device_id} not found."
+    },
+    "config_entry_not_found": {
+      "message": "Configuration entry for device {device_id} not found."
+    },
+    "config_entry_not_loaded": {
+      "message": "The Blanco Unit with device ID {device_id} is not loaded. Check the integration entry and try again."
+    },
+    "error_invalid_authentication": {
+      "message": "Authentication failed. Please check that the PIN is correct."
+    },
+    "command_rejected": {
+      "message": "The device did not accept the command."
+    },
+    "error_device_not_found": {
+      "message": "Device not found. Please check the MAC address and ensure the device is powered on and in range."
+    },
+    "error_unknown": {
+      "message": "An unknown error occurred: {error}"
+    },
+    "not_saved_temperature": {
+      "message": "Temperature change was not saved on the device. Expected {expected}°C but device shows {actual}°C."
+    },
+    "not_saved_heating_temperature": {
+      "message": "Heating temperature change was not saved on the device. Expected {expected}°C but device shows {actual}°C."
+    },
+    "not_saved_water_hardness": {
+      "message": "Water hardness change was not saved on the device. Expected level {expected} but device shows level {actual}."
+    },
+    "pin_change_rejected": {
+      "message": "The device did not accept the new PIN. The PIN is unchanged."
+    }
+  },
+  "config": {
+    "flow_title": "{name}",
+    "error": {
+      "invalid_pin_format": "PIN must be exactly 5 digits (00000-99999).",
+      "error_device_not_found": "Device not found. Check the MAC address (format XX:XX:XX:XX:XX:XX) and make sure the Blanco Unit is powered on and in Bluetooth range.",
+      "error_invalid_authentication": "Authentication failed. Please check that the PIN is correct.",
+      "error_device_unreachable": "Could not reach the device. Make sure it is powered on, in Bluetooth range, and not already connected to another app: {error}",
+      "error_no_connection_slot": "No free Bluetooth connection slot. Disconnect another Bluetooth device from the adapter or proxy, or add a Bluetooth proxy, then try again.",
+      "error_device_not_responding": "The Blanco Unit did not respond over Bluetooth, even after reconnecting. Reboot the Home Assistant host (restarting only Home Assistant is not enough) or restart the Bluetooth proxy, then try again. If that does not help, restart the Blanco Unit.",
+      "error_connection": "Could not communicate with the device: {error}",
+      "error_unknown": "Failed to connect to the device: {error}"
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "reconfigure_successful": "Configuration updated successfully!",
+      "reauth_successful": "Re-authentication successful!",
+      "wrong_device": "Wrong device selected. Please select the correct device for re-authentication.",
+      "no_legacy_entries": "There is no entry of the old `blanco_unit` integration left to take over. If its folder custom_components/blanco_unit is still installed, remove it and restart first."
+    },
+    "step": {
+      "user": {
+        "title": "Add Blanco Unit",
+        "description": "Set up your Blanco Unit water dispenser. You can find the MAC address and PIN in the device documentation.",
+        "data": {
+          "conf_mac": "MAC Address",
+          "conf_name": "Device Name",
+          "conf_pin": "PIN (5 digits)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Blanco Unit",
+        "description": "The device requires re-authentication. Please enter the correct PIN.",
+        "data": {
+          "conf_mac": "MAC Address",
+          "conf_name": "Device Name",
+          "conf_pin": "PIN (5 digits)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Blanco Unit",
+        "description": "Update the configuration for your Blanco Unit.",
+        "data": {
+          "conf_mac": "MAC Address",
+          "conf_name": "Device Name",
+          "conf_pin": "PIN (5 digits)"
+        }
+      },
+      "choose": {
+        "title": "Add Blanco Unit",
+        "description": "Entries of the old `blanco_unit` integration are still set up. That domain is used by this integration up to v2 and by Nailik/blanco_unit, so entries of both are offered.",
+        "menu_options": {
+          "migrate": "Take over an existing entry",
+          "manual": "Set up a new unit"
+        }
+      },
+      "migrate": {
+        "title": "Take over an existing entry",
+        "description": "The chosen entry moves to Blanco Unit (BLE) with its device, entities, entity IDs and history, and is then removed from the old integration. Its settings, including the PIN, are taken over as they are. Entries of Nailik/blanco_unit use the same domain and are taken over the same way.",
+        "data": {
+          "legacy_entry_id": "Entry"
+        }
+      },
+      "migrate_confirm": {
+        "title": "Take over {name}?",
+        "description": "{name} ({mac}) is still set up with the old `blanco_unit` integration (this integration up to v2, or Nailik/blanco_unit). Taking it over moves its device, entities, entity IDs and history to Blanco Unit (BLE), copies its settings including the PIN, and removes the old entry."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "BLE Connection"
+      },
+      "water_dispensing": {
+        "name": "Water Dispensing"
+      },
+      "firmware_update": {
+        "name": "Firmware Update Available"
+      },
+      "cloud_connection": {
+        "name": "Cloud Connection"
+      },
+      "heater_active": {
+        "name": "Heater Active"
+      },
+      "compressor_active": {
+        "name": "Compressor Active"
+      }
+    },
+    "button": {
+      "refresh_data": {
+        "name": "Refresh Data"
+      },
+      "disconnect": {
+        "name": "Disconnect"
+      }
+    },
+    "number": {
+      "calibration_still": {
+        "name": "Still Water Calibration"
+      },
+      "calibration_soda": {
+        "name": "Soda Water Calibration"
+      }
+    },
+    "select": {
+      "temperature": {
+        "name": "Cooling Temperature",
+        "state": {
+          "4": "4°C (coldest)",
+          "5": "5°C",
+          "6": "6°C",
+          "7": "7°C (recommended)",
+          "8": "8°C",
+          "9": "9°C",
+          "10": "10°C (warmest)"
+        }
+      },
+      "heating_temperature": {
+        "name": "Heating Temperature",
+        "state": {
+          "60": "60°C",
+          "65": "65°C",
+          "70": "70°C",
+          "75": "75°C",
+          "80": "80°C",
+          "85": "85°C",
+          "90": "90°C",
+          "95": "95°C",
+          "99": "99°C (recommended)",
+          "100": "100°C (boiling)"
+        }
+      },
+      "water_hardness": {
+        "name": "Water Hardness Level",
+        "state": {
+          "1": "<8°dH",
+          "2": "8-10°dH",
+          "3": "11-13°dH",
+          "4": "14-16°dH",
+          "5": "17-19°dH",
+          "6": "20-22°dH",
+          "7": "23-25°dH",
+          "8": "26-28°dH",
+          "9": ">28°dH"
+        }
+      }
+    },
+    "sensor": {
+      "filter_remaining": {
+        "name": "Filter Capacity Remaining"
+      },
+      "co2_remaining": {
+        "name": "CO2 Cylinder Remaining"
+      },
+      "tap_state": {
+        "name": "Tap State"
+      },
+      "clean_mode_state": {
+        "name": "Cleaning Mode State"
+      },
+      "error_bits": {
+        "name": "Error Code"
+      },
+      "boiler_temp_1": {
+        "name": "Boiler Temperature 1"
+      },
+      "boiler_temp_2": {
+        "name": "Boiler Temperature 2"
+      },
+      "cooling_temp": {
+        "name": "Compressor Temperature"
+      },
+      "main_controller_status": {
+        "name": "Main Controller Status"
+      },
+      "conn_controller_status": {
+        "name": "Connection Controller Status"
+      },
+      "filter_lifetime": {
+        "name": "Filter Lifetime"
+      },
+      "post_flush_quantity": {
+        "name": "Post-Flush Quantity"
+      },
+      "heating_setpoint": {
+        "name": "Heating Setpoint"
+      },
+      "hot_water_calibration": {
+        "name": "Hot Water Calibration"
+      },
+      "medium_carbonation_ratio": {
+        "name": "Medium Carbonation Ratio"
+      },
+      "classic_carbonation_ratio": {
+        "name": "Classic Carbonation Ratio"
+      },
+      "firmware_main": {
+        "name": "Main Controller Firmware"
+      },
+      "firmware_comm": {
+        "name": "Communication Controller Firmware"
+      },
+      "firmware_elec": {
+        "name": "Electronic Controller Firmware"
+      },
+      "device_name": {
+        "name": "Device Name"
+      },
+      "reset_count": {
+        "name": "Reset Count"
+      },
+      "device_type": {
+        "name": "Device Type"
+      },
+      "device_id": {
+        "name": "Device ID"
+      },
+      "serial_number": {
+        "name": "Serial Number"
+      },
+      "service_code": {
+        "name": "Service Code"
+      },
+      "wifi_ssid": {
+        "name": "WiFi Network Name"
+      },
+      "wifi_signal": {
+        "name": "WiFi Signal Strength"
+      },
+      "ip_address": {
+        "name": "IP Address"
+      },
+      "ble_mac": {
+        "name": "Bluetooth MAC Address"
+      },
+      "wifi_mac": {
+        "name": "WiFi MAC Address"
+      },
+      "gateway": {
+        "name": "Network Gateway"
+      },
+      "gateway_mac": {
+        "name": "Gateway MAC Address"
+      },
+      "subnet": {
+        "name": "Subnet Mask"
+      }
+    }
+  },
+  "services": {
+    "dispense_water": {
+      "name": "Dispense Water",
+      "description": "Dispense a specified amount of water with the selected carbonation level.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to dispense water from."
+        },
+        "amount_ml": {
+          "name": "Amount",
+          "description": "Amount of water to dispense in milliliters (50-1500 ml)."
+        },
+        "co2_intensity": {
+          "name": "Carbonation Level",
+          "description": "CO2 carbonation intensity: 1 = Still water, 2 = Medium carbonation, 3 = High carbonation."
+        }
+      }
+    },
+    "change_pin": {
+      "name": "Change PIN",
+      "description": "Change the device PIN code. Optionally update the integration configuration to reconnect automatically with the new PIN.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to change the PIN for."
+        },
+        "new_pin": {
+          "name": "New PIN",
+          "description": "New 5-digit PIN code (00000-99999)."
+        },
+        "update_config": {
+          "name": "Update Configuration",
+          "description": "When enabled, the integration configuration will be updated with the new PIN and the device will reconnect automatically. When disabled, you will need to manually reconfigure the integration with the new PIN."
+        }
+      }
+    },
+    "scan_protocol_parameters": {
+      "name": "Scan Protocol Parameters",
+      "description": "Test protocol parameters by sending a custom BLE command. The response is returned and logged at debug level.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to test."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Object with evt_type (required), ctrl (optional) and pars (optional)."
+        }
+      }
+    },
+    "scan_wifi_networks": {
+      "name": "Scan WiFi Networks",
+      "description": "Scan for available WiFi networks near the device.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to scan with."
+        }
+      }
+    },
+    "connect_wifi": {
+      "name": "Connect to WiFi",
+      "description": "Connect the device to a WiFi network.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to connect."
+        },
+        "ssid": {
+          "name": "SSID",
+          "description": "The WiFi network name to connect to."
+        },
+        "password": {
+          "name": "Password",
+          "description": "The WiFi network password."
+        }
+      }
+    },
+    "disconnect_wifi": {
+      "name": "Disconnect from WiFi",
+      "description": "Disconnect the device from the current WiFi network.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to disconnect from WiFi."
+        }
+      }
+    },
+    "allow_cloud_services": {
+      "name": "Allow Cloud Services",
+      "description": "Allow cloud services on the device (Freigabe). This permits the manufacturer's cloud services to communicate with the device.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to allow cloud services on."
+        },
+        "rca_id": {
+          "name": "RCA ID",
+          "description": "Remote cloud access ID. Leave empty to allow all cloud services."
+        }
+      }
+    },
+    "factory_reset": {
+      "name": "Factory Reset",
+      "description": "Perform a full software reset of the device. This will reset all device settings to factory defaults.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to factory reset."
+        }
+      }
+    }
+  }
+}
