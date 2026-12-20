@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -31,11 +30,13 @@ from homeassistant.helpers.selector import (
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 from probatio import UNDEFINED
 
+from . import async_scan_for_unit
 from .client import (
     BlancoUnitAuthenticationError,
     BlancoUnitConnectionError,
     BlancoUnitGattTimeoutError,
     establish_validated_connection,
+    is_valid_pin,
     validate_pin,
 )
 from .const import (
@@ -60,6 +61,12 @@ def _loggable(data: dict[str, Any] | None) -> dict[str, Any] | None:
     return {**data, CONF_PIN: "**REDACTED**"}
 
 
+def _has_random_address(device: BLEDevice) -> bool:
+    """Check if the device uses BLE privacy: its address then changes."""
+    address_type = str(getattr(device.details, "address_type", "")).lower()
+    return address_type in ("random", "random_static", "random_resolvable")
+
+
 @dataclass
 class ValidationResult:
     """Result of the validation, errors is empty if successful."""
@@ -78,7 +85,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
     _discovery_info: BluetoothServiceInfoBleak | None = None
     _legacy_entry: ConfigEntry | None = None
 
-    def prefilledForm(
+    def _prefilled_form(
         self,
         data: dict[str, Any] | None = None,
         mac_editable: bool = True,
@@ -127,7 +134,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
                 ),
                 probatio.Required(CONF_PIN, default=pin): TextSelector(
                     TextSelectorConfig(
-                        type=TextSelectorType.TEXT,
+                        type=TextSelectorType.PASSWORD,
                         multiline=False,
                         read_only=False,
                     )
@@ -135,65 +142,106 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
-    async def validate_input(self, user_input: dict[str, Any]) -> ValidationResult:
-        """Set up the entry from user data."""
-        _LOGGER.debug("validate_input %s", _loggable(user_input))
+    async def validate_input(
+        self, user_input: dict[str, Any], entry: ConfigEntry | None = None
+    ) -> ValidationResult:
+        """Find the unit and test the connection with the PIN of the input.
 
-        # Validate MAC address format
-        if not bool(
-            re.match(
-                r"^([0-9A-Fa-f]{2}([-:])){5}([0-9A-Fa-f]{2})$", user_input[CONF_MAC]
-            )
-        ):
-            _LOGGER.error("Invalid MAC code: %s", user_input[CONF_MAC])
-            return ValidationResult({CONF_ERROR: "invalid_mac_code"})
+        entry is the entry that is reauthenticated or reconfigured, if any.
+        """
+        _LOGGER.debug("validate_input %s", _loggable(user_input))
 
         # Validate PIN format (5 digits)
         pin_str = str(user_input[CONF_PIN])
-        if len(pin_str) != 5 or not pin_str.isdigit():
+        if not is_valid_pin(pin_str):
             _LOGGER.error("Invalid PIN: must be exactly 5 digits")
             return ValidationResult({CONF_ERROR: "invalid_pin_format"})
 
-        client = None
         try:
-            # Use device from discovery_info if available
-            device: BLEDevice | None
-            if self._discovery_info is not None:
-                _LOGGER.debug("Using device from discovery_info")
-                device = self._discovery_info.device
-            else:
-                _LOGGER.debug("await async_ble_device_from_address")
-                device = bluetooth.async_ble_device_from_address(
-                    hass=self.hass,
-                    address=user_input[CONF_MAC],
-                    connectable=True,
+            if entry is not None and entry.data[CONF_MAC] == RANDOM_MAC_PLACEHOLDER:
+                # no address leads to this unit, only its device ID does
+                return await self._async_test_random_mac_unit(
+                    pin_str, entry.data[CONF_DEV_ID]
                 )
 
+            device = self._find_device(user_input[CONF_MAC])
             if device is None:
                 return ValidationResult({CONF_ERROR: "error_device_not_found"})
-
-            # Check if device has randomized MAC address
-            # BLEDevice.address can be random if device uses BLE privacy
-            address_type = getattr(device.details, "address_type", "").lower()
-            has_random_mac = address_type in (
-                "random",
-                "random_static",
-                "random_resolvable",
+            return await self._async_test_connection(device, pin_str)
+        except BlancoUnitAuthenticationError as err:
+            _LOGGER.warning("Authentication failed during validation: %s", err)
+            return ValidationResult({CONF_ERROR: "error_invalid_authentication"})
+        except BleakOutOfConnectionSlotsError as err:
+            _LOGGER.error("No free Bluetooth connection slot: %s", err)
+            return ValidationResult({CONF_ERROR: "error_no_connection_slot"})
+        except BlancoUnitGattTimeoutError as err:
+            # still stuck after reconnecting once
+            _LOGGER.error("Device did not respond: %s", err)
+            return ValidationResult({CONF_ERROR: "error_device_not_responding"})
+        except BleakNotFoundError as err:
+            _LOGGER.error("Device not found / unreachable: %s", err)
+            return ValidationResult(
+                errors={CONF_ERROR: "error_device_unreachable"},
+                description_placeholders={"error": str(err)},
             )
-            mac_to_store = RANDOM_MAC_PLACEHOLDER if has_random_mac else device.address
-
-            _LOGGER.debug(
-                "Device name %s, address_type %s, MAC: %s, Random: %s, Storing as: %s",
-                device.name,
-                address_type,
-                device.address,
-                has_random_mac,
-                mac_to_store,
+        except (
+            BlancoUnitConnectionError,
+            BleakConnectionError,
+            BleakError,
+            TimeoutError,
+            # the PIN format is checked above: what is left is a response
+            # of the unit that could not be parsed
+            ValueError,
+        ) as err:
+            _LOGGER.error(
+                "Communication error during validation: %s: %s",
+                type(err).__name__,
+                err,
+            )
+            return ValidationResult(
+                errors={CONF_ERROR: "error_connection"},
+                description_placeholders={"error": f"{type(err).__name__}: {err}"},
+            )
+        except Exception as err:
+            _LOGGER.exception("Unexpected error during validation")
+            return ValidationResult(
+                errors={CONF_ERROR: "error_unknown"},
+                description_placeholders={"error": f"{type(err).__name__}: {err}"},
             )
 
+    def _find_device(self, address: str) -> BLEDevice | None:
+        """Return the discovered device, or the one Bluetooth knows by address."""
+        if self._discovery_info is not None:
+            _LOGGER.debug("Using device from discovery_info")
+            return self._discovery_info.device
+        return bluetooth.async_ble_device_from_address(
+            hass=self.hass,
+            address=address,
+            connectable=True,
+        )
+
+    async def _async_test_connection(
+        self, device: BLEDevice, pin: str
+    ) -> ValidationResult:
+        """Connect to the device and check that it accepts the PIN."""
+        # Check if device has randomized MAC address
+        # BLEDevice.address can be random if device uses BLE privacy
+        has_random_mac = _has_random_address(device)
+        mac_to_store = RANDOM_MAC_PLACEHOLDER if has_random_mac else device.address
+
+        _LOGGER.debug(
+            "Device name %s, MAC: %s, Random: %s, Storing as: %s",
+            device.name,
+            device.address,
+            has_random_mac,
+            mac_to_store,
+        )
+
+        client = None
+        try:
             _LOGGER.debug("await establish_validated_connection")
             client, validation = await establish_validated_connection(
-                device, lambda client: validate_pin(client, pin_str), timeout=120
+                device, lambda client: validate_pin(client, pin), timeout=120
             )
             _LOGGER.debug(
                 "validate_pin returned %s, dev_id: %s, dev_type: %s",
@@ -217,50 +265,23 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
             return ValidationResult(
                 {}, dev_id=validation.dev_id, mac_address=mac_to_store
             )
-        except ValueError as err:
-            _LOGGER.error("Validation error: %s", err)
-            return ValidationResult({CONF_ERROR: "invalid_pin_format"})
-        except BlancoUnitAuthenticationError as err:
-            _LOGGER.warning("Authentication failed during validation: %s", err)
-            return ValidationResult({CONF_ERROR: "error_invalid_authentication"})
-        except BleakOutOfConnectionSlotsError as err:
-            _LOGGER.error("No free Bluetooth connection slot: %s", err)
-            return ValidationResult({CONF_ERROR: "error_no_connection_slot"})
-        except BlancoUnitGattTimeoutError as err:
-            # still stuck after reconnecting once
-            _LOGGER.error("Device did not respond: %s", err)
-            return ValidationResult({CONF_ERROR: "error_device_not_responding"})
-        except BleakNotFoundError as err:
-            _LOGGER.error("Device not found / unreachable: %s", err)
-            return ValidationResult(
-                errors={CONF_ERROR: "error_device_unreachable"},
-                description_placeholders={"error": str(err)},
-            )
-        except (
-            BlancoUnitConnectionError,
-            BleakConnectionError,
-            BleakError,
-            TimeoutError,
-        ) as err:
-            _LOGGER.error(
-                "Communication error during validation: %s: %s",
-                type(err).__name__,
-                err,
-            )
-            return ValidationResult(
-                errors={CONF_ERROR: "error_connection"},
-                description_placeholders={"error": f"{type(err).__name__}: {err}"},
-            )
-        except Exception as err:
-            _LOGGER.exception("Unexpected error during validation")
-            return ValidationResult(
-                errors={CONF_ERROR: "error_unknown"},
-                description_placeholders={"error": f"{type(err).__name__}: {err}"},
-            )
         finally:
             # Always disconnect the client
             if client is not None and client.is_connected:
                 await client.disconnect()
+
+    async def _async_test_random_mac_unit(
+        self, pin: str, dev_id: str
+    ) -> ValidationResult:
+        """Look for the unit with this device ID the way its setup does."""
+        scan = await async_scan_for_unit(self.hass, pin, dev_id)
+        if scan.device is not None:
+            return ValidationResult(
+                {}, dev_id=dev_id, mac_address=RANDOM_MAC_PLACEHOLDER
+            )
+        if scan.pin_rejected:
+            return ValidationResult({CONF_ERROR: "error_invalid_authentication"})
+        return ValidationResult({CONF_ERROR: "error_device_not_found"})
 
     async def _async_legacy_candidates(self) -> list[ConfigEntry]:
         """Return the entries under the old domain that can be taken over.
@@ -355,7 +376,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Set up a new unit although old entries could be taken over."""
-        return self.async_show_form(step_id="user", data_schema=self.prefilledForm())
+        return self.async_show_form(step_id="user", data_schema=self._prefilled_form())
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -383,7 +404,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=self.prefilledForm(),
+            data_schema=self._prefilled_form(),
         )
 
     async def async_step_user(
@@ -420,7 +441,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=self.prefilledForm(data=user_input),
+            data_schema=self._prefilled_form(data=user_input),
             errors=result.errors,
             description_placeholders=result.description_placeholders,
         )
@@ -443,7 +464,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         result = ValidationResult(errors={})
         config_entry = self._get_reauth_entry()
         if user_input is not None:
-            result = await self.validate_input(user_input)
+            result = await self.validate_input(user_input, config_entry)
             if not result.errors:
                 # Verify this is the same device
                 if result.mac_address == RANDOM_MAC_PLACEHOLDER:
@@ -465,8 +486,13 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=self.prefilledForm(
-                data=dict(config_entry.data),
+            data_schema=self._prefilled_form(
+                # without the PIN: the stored one was just rejected
+                data={
+                    key: value
+                    for key, value in config_entry.data.items()
+                    if key != CONF_PIN
+                },
                 mac_editable=False,
                 name_editable=False,
             ),
@@ -482,7 +508,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
         result = ValidationResult(errors={})
         config_entry = self._get_reconfigure_entry()
         if user_input is not None:
-            result = await self.validate_input(user_input)
+            result = await self.validate_input(user_input, config_entry)
             if not result.errors:
                 # Verify this is the same device
                 if result.mac_address == RANDOM_MAC_PLACEHOLDER:
@@ -504,7 +530,7 @@ class BlancoUnitConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=self.prefilledForm(
+            data_schema=self._prefilled_form(
                 data=dict(config_entry.data),
                 mac_editable=False,
             ),
