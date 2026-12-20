@@ -565,7 +565,18 @@ class _BlancoUnitProtocol:
 
         await self._write_packets(client, packets)
         chunks = await self.read_response_chunks(client)
-        return self.parse_response(chunks)
+        response = self.parse_response(chunks)
+        # The unit echoes the request's id. Another id is the late answer to an
+        # earlier request (one that timed out, say), not the answer to this one.
+        if (
+            isinstance(response, dict)
+            and (response_id := response.get("id")) is not None
+            and str(response_id) != str(req_id)
+        ):
+            raise BlancoUnitConnectionError(
+                f"Response to request {response_id} received for request {req_id}"
+            )
+        return response
 
 
 # -------------------------------

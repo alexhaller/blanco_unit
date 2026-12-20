@@ -580,6 +580,78 @@ async def test_protocol_send_request_writes_before_read():
     assert "read" in events
 
 
+def _answer_with_id(response_id) -> bytes:
+    """Return a one-chunk answer that echoes the given request id."""
+    payload = json.dumps(
+        {"session": 1, "id": response_id, "type": 2, "body": {"pars": {"a": 1}}}
+    )
+    return bytes([0xFF, 0x00, 1, 10, 0x00]) + payload.encode("utf-8") + b"\x00\xff"
+
+
+# secrets.randbelow(9000000) + 1000000 is the request id
+_REQUEST_ID = 7604844
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("response_id", [_REQUEST_ID, str(_REQUEST_ID)])
+async def test_protocol_accepts_the_answer_to_its_request(response_id) -> None:
+    """The unit echoes the id of the request it answers."""
+    protocol = _BlancoUnitProtocol()
+    mock_client = AsyncMock()
+    _mock_read_response(mock_client, [_answer_with_id(response_id)])
+
+    with patch(
+        "custom_components.blanco_unit_ha.client.secrets.randbelow",
+        return_value=_REQUEST_ID - 1000000,
+    ):
+        result = await protocol.send_request(
+            mock_client, "12345", "device123", dev_type=1, evt_type=7, ctrl=3
+        )
+
+    assert result["body"]["pars"] == {"a": 1}
+
+
+@pytest.mark.asyncio
+async def test_protocol_rejects_the_answer_to_another_request() -> None:
+    """A late answer to an earlier request is not the answer to this one."""
+    protocol = _BlancoUnitProtocol()
+    mock_client = AsyncMock()
+    _mock_read_response(mock_client, [_answer_with_id(_REQUEST_ID - 1)])
+
+    with (
+        patch(
+            "custom_components.blanco_unit_ha.client.secrets.randbelow",
+            return_value=_REQUEST_ID - 1000000,
+        ),
+        pytest.raises(BlancoUnitConnectionError, match=str(_REQUEST_ID - 1)),
+    ):
+        await protocol.send_request(
+            mock_client, "12345", "device123", dev_type=1, evt_type=7, ctrl=3
+        )
+
+
+@pytest.mark.asyncio
+async def test_transaction_with_the_answer_to_another_request_reconnects() -> None:
+    """The mismatched answer fails the call and drops the link for the next one."""
+    from custom_components.blanco_unit_ha.client import _BlancoUnitSessionData
+
+    client = _client_for_tests()
+    ble_client = AsyncMock()
+    _mock_read_response(ble_client, [_answer_with_id(1)])
+    client._session_data = _BlancoUnitSessionData(
+        client=ble_client,
+        dev_id="device123",
+        dev_type=1,
+        protocol=_BlancoUnitProtocol(),
+    )
+
+    with pytest.raises(BlancoUnitConnectionError):
+        await client._execute_transaction(evt_type=7, ctrl=3, pars={"evt_type": 2})
+
+    assert client._session_data is None
+    ble_client.disconnect.assert_awaited()
+
+
 # -------------------------------
 # Helper Function Tests
 # -------------------------------
