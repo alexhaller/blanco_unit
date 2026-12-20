@@ -1051,18 +1051,23 @@ class BlancoUnitBluetoothClient:
             pars: Parameters dictionary to test (optional).
 
         Returns:
-            Response dictionary if it contains meaningful data, None otherwise.
+            Response dictionary, None if the request failed.
+
+        Raises:
+            BlancoUnitAuthenticationError: If the unit rejects the PIN.
         """
         try:
             return await self._execute_transaction(
                 evt_type=evt_type, ctrl=ctrl, pars=pars
             )
+        except BlancoUnitAuthenticationError:
+            raise
         except Exception as e:  # noqa: BLE001
             _LOGGER.debug(
                 "Test failed for evt_type=%s, ctrl=%s, pars=%s: %s",
                 evt_type,
                 ctrl,
-                pars,
+                redact_pars(pars),
                 e,
             )
             return None
