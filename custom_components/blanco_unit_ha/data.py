@@ -98,3 +98,9 @@ class BlancoUnitData:
     status: BlancoUnitStatus | None = None
     identity: BlancoUnitIdentity | None = None
     wifi_info: BlancoUnitWifiInfo | None = None
+
+
+def required[T](section: T | None) -> T:
+    """Return a section of BlancoUnitData that every coordinator update fills."""
+    assert section is not None
+    return section
