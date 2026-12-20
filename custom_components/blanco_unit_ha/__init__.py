@@ -151,6 +151,62 @@ async def _async_migrate_unique_ids(
     await er.async_migrate_entries(hass, entry.entry_id, _migrate)
 
 
+@callback
+def _async_migrate_device_identifier(
+    hass: HomeAssistant, entry: BlancoUnitConfigEntry
+) -> None:
+    """Identify the unit's device by the entry's unique ID instead of its address.
+
+    Up to v3.1 the device was identified by the address the unit was found at.
+    That address changes for a unit with a random MAC, and each new one created
+    another device. Keeps the device's ID, area, name and entities. Runs on
+    every setup and does nothing once the device carries the unique ID.
+    """
+    if entry.unique_id is None:
+        return
+    device_registry = dr.async_get(hass)
+    stable = (DOMAIN, entry.unique_id)
+    if device_registry.async_get_device_by_identifier(stable, entry.entry_id):
+        return
+    devices = [
+        device
+        for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id)
+        if any(domain == DOMAIN for domain, _ in device.identifiers)
+    ]
+    if not devices:
+        return
+    # A unit with a random MAC may have left a device per address behind; its
+    # entities moved along to the newest one, which is the one the user sees.
+    entity_registry = er.async_get(hass)
+    device = max(
+        devices,
+        key=lambda device: (
+            len(
+                er.async_entries_for_device(
+                    entity_registry, device.id, include_disabled_entities=True
+                )
+            ),
+            device.modified_at,
+        ),
+    )
+    try:
+        device_registry.async_update_device(
+            device.id,
+            new_identifiers={
+                identifier
+                for identifier in device.identifiers
+                if identifier[0] != DOMAIN
+            }
+            | {stable},
+        )
+    except dr.DeviceIdentifierCollisionError:
+        _LOGGER.warning(
+            "Device of %s keeps its address as identifier: %s is taken",
+            entry.title,
+            stable,
+        )
+
+
 def _is_random_mac(config_entry: BlancoUnitConfigEntry) -> bool:
     """Check if config entry has a randomized MAC address."""
     return config_entry.data.get(CONF_MAC) == RANDOM_MAC_PLACEHOLDER
@@ -348,6 +404,7 @@ async def async_setup_entry(
     """Set up Blanco Unit Integration from a config entry."""
     await _async_adopt_legacy_entry(hass, config_entry)
     await _async_migrate_unique_ids(hass, config_entry)
+    _async_migrate_device_identifier(hass, config_entry)
     _LOGGER.debug("async_setup_entry called with config_entry: %s", config_entry)
 
     hass.data.setdefault(DOMAIN, {})

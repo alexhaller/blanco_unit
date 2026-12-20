@@ -147,6 +147,26 @@ async def test_base_entity_device_info_identifiers(mock_coordinator) -> None:
     assert identifier[1] == "AA:BB:CC:DD:EE:FF"
 
 
+async def test_device_of_a_random_mac_unit_is_identified_by_its_device_id(
+    mock_coordinator,
+) -> None:
+    """The address of such a unit changes, the entry's unique ID does not."""
+    mock_coordinator.config_entry = MagicMock(unique_id="dev_id_1")
+    mock_coordinator.address = "5A:11:22:33:44:55"
+    entity = TestEntity(mock_coordinator)
+
+    assert entity.device_info.identifiers == {("blanco_unit_ha", "dev_id_1")}
+
+
+async def test_device_of_an_entry_without_unique_id_keeps_the_address(
+    mock_coordinator,
+) -> None:
+    mock_coordinator.config_entry = MagicMock(unique_id=None)
+    entity = TestEntity(mock_coordinator)
+
+    assert entity.device_info.identifiers == {("blanco_unit_ha", "AA:BB:CC:DD:EE:FF")}
+
+
 async def test_base_entity_device_info_all_fields(mock_coordinator) -> None:
     """Test all fields in device_info."""
     entity = TestEntity(mock_coordinator)

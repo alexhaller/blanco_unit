@@ -8,6 +8,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_BLUETOOTH, SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -15,6 +16,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.blanco_unit_ha import (
     _async_adopt_legacy_entry,
+    _async_migrate_device_identifier,
     _async_migrate_unique_ids,
 )
 from custom_components.blanco_unit_ha.const import (
@@ -25,6 +27,7 @@ from custom_components.blanco_unit_ha.const import (
     CONF_PIN,
     DOMAIN,
     LEGACY_DOMAIN,
+    RANDOM_MAC_PLACEHOLDER,
 )
 
 MAC = "AA:BB:CC:DD:EE:FF"
@@ -176,6 +179,201 @@ async def test_unique_ids_get_the_unit_prefix_and_keep_their_entity_id(
     entity = registry.async_get(ENTITY_ID)
     assert entity is not None
     assert entity.unique_id == f"{MAC}_filter_remaining"
+
+
+# -------------------------------
+# Device identifier from before v3.2
+# -------------------------------
+
+DEV_ID = "52a62a5263f77bd4"
+OLD_ADDRESS = "5A:11:22:33:44:55"
+NEWER_ADDRESS = "6B:11:22:33:44:55"
+
+
+def _random_mac_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Kitchen",
+        unique_id=DEV_ID,
+        data={**DATA, CONF_MAC: RANDOM_MAC_PLACEHOLDER, CONF_DEV_ID: DEV_ID},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _device_with_entity(
+    hass: HomeAssistant, entry: MockConfigEntry, address: str, key: str
+) -> dr.DeviceEntry:
+    """Register a device under the address the unit had and one entity on it."""
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, address)},
+        name="Kitchen",
+    )
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{entry.unique_id}_{key}",
+        config_entry=entry,
+        device_id=device.id,
+    )
+    return device
+
+
+async def test_device_of_a_random_mac_unit_gets_its_device_id(
+    hass: HomeAssistant,
+) -> None:
+    """Device ID, area, user's name and entities stay with the device."""
+    entry = _random_mac_entry(hass)
+    device = _device_with_entity(hass, entry, OLD_ADDRESS, "filter_remaining")
+    area = ar.async_get(hass).async_create("Kitchen")
+    device_registry = dr.async_get(hass)
+    device_registry.async_update_device(
+        device.id, area_id=area.id, name_by_user="Water tap"
+    )
+
+    _async_migrate_device_identifier(hass, entry)
+
+    migrated = device_registry.async_get(device.id)
+    assert migrated is not None
+    assert migrated.identifiers == {(DOMAIN, DEV_ID)}
+    assert migrated.area_id == area.id
+    assert migrated.name_by_user == "Water tap"
+    assert [
+        entity.device_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+    ] == [device.id]
+
+
+async def test_device_identifier_migration_runs_once(hass: HomeAssistant) -> None:
+    entry = _random_mac_entry(hass)
+    device = _device_with_entity(hass, entry, OLD_ADDRESS, "filter_remaining")
+    device_registry = dr.async_get(hass)
+
+    _async_migrate_device_identifier(hass, entry)
+    modified_at = device_registry.async_get(device.id).modified_at
+    _async_migrate_device_identifier(hass, entry)
+
+    migrated = device_registry.async_get(device.id)
+    assert migrated.identifiers == {(DOMAIN, DEV_ID)}
+    assert migrated.modified_at == modified_at
+
+
+async def test_device_identifier_of_a_fixed_mac_unit_stays(
+    hass: HomeAssistant,
+) -> None:
+    """Its unique ID is the address the device was already identified by."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=DATA)
+    entry.add_to_hass(hass)
+    device = _device_with_entity(hass, entry, MAC, "filter_remaining")
+    modified_at = device.modified_at
+
+    _async_migrate_device_identifier(hass, entry)
+
+    unchanged = dr.async_get(hass).async_get(device.id)
+    assert unchanged.identifiers == {(DOMAIN, MAC)}
+    assert unchanged.modified_at == modified_at
+
+
+async def test_the_device_with_the_entities_gets_the_device_id(
+    hass: HomeAssistant,
+) -> None:
+    """Every new address left a device behind; the entities are on the newest."""
+    entry = _random_mac_entry(hass)
+    device_registry = dr.async_get(hass)
+    stale = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, OLD_ADDRESS)},
+        name="Kitchen",
+    )
+    current = _device_with_entity(hass, entry, NEWER_ADDRESS, "filter_remaining")
+
+    _async_migrate_device_identifier(hass, entry)
+
+    assert device_registry.async_get(current.id).identifiers == {(DOMAIN, DEV_ID)}
+    assert device_registry.async_get(stale.id).identifiers == {(DOMAIN, OLD_ADDRESS)}
+
+
+async def test_device_identifier_migration_without_a_device(
+    hass: HomeAssistant,
+) -> None:
+    entry = _random_mac_entry(hass)
+
+    _async_migrate_device_identifier(hass, entry)
+
+    assert dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id) == []
+
+
+async def test_device_identifier_migration_without_unique_id(
+    hass: HomeAssistant,
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=None, data=DATA)
+    entry.add_to_hass(hass)
+    device = _device_with_entity(hass, entry, OLD_ADDRESS, "filter_remaining")
+
+    _async_migrate_device_identifier(hass, entry)
+
+    assert dr.async_get(hass).async_get(device.id).identifiers == {
+        (DOMAIN, OLD_ADDRESS)
+    }
+
+
+async def test_device_identifier_collision_keeps_the_address(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    entry = _random_mac_entry(hass)
+    device = _device_with_entity(hass, entry, OLD_ADDRESS, "filter_remaining")
+    device_registry = dr.async_get(hass)
+    other = device_registry.async_get(device.id)
+
+    with patch.object(
+        device_registry,
+        "async_update_device",
+        side_effect=dr.DeviceIdentifierCollisionError({(DOMAIN, DEV_ID)}, other),
+    ):
+        _async_migrate_device_identifier(hass, entry)
+
+    assert device_registry.async_get(device.id).identifiers == {(DOMAIN, OLD_ADDRESS)}
+    assert "keeps its address as identifier" in caplog.text
+
+
+async def test_device_of_an_old_entry_gets_the_device_id_after_taking_it_over(
+    hass: HomeAssistant,
+) -> None:
+    """A random MAC unit's v2 device arrives under its address; setup fixes it."""
+    legacy = MockConfigEntry(
+        domain=LEGACY_DOMAIN,
+        title="Kitchen",
+        unique_id=DEV_ID,
+        data={**DATA, CONF_MAC: RANDOM_MAC_PLACEHOLDER, CONF_DEV_ID: DEV_ID},
+    )
+    legacy.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=legacy.entry_id,
+        identifiers={(LEGACY_DOMAIN, OLD_ADDRESS)},
+        name="Kitchen",
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Kitchen",
+        unique_id=DEV_ID,
+        data={
+            **DATA,
+            CONF_MAC: RANDOM_MAC_PLACEHOLDER,
+            CONF_DEV_ID: DEV_ID,
+            CONF_LEGACY_ENTRY_ID: legacy.entry_id,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    await _async_adopt_legacy_entry(hass, entry)
+    _async_migrate_device_identifier(hass, entry)
+
+    migrated = dr.async_get(hass).async_get(device.id)
+    assert migrated.config_entry_id == entry.entry_id
+    assert migrated.identifiers == {(DOMAIN, DEV_ID)}
 
 
 # -------------------------------
