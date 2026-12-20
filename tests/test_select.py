@@ -5,7 +5,8 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from homeassistant.const import Platform
+from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.const import EntityCategory, Platform, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
@@ -14,12 +15,39 @@ from syrupy.assertion import SnapshotAssertion
 from custom_components.blanco_unit_ha.const import CONF_MAC, CONF_NAME, CONF_PIN, DOMAIN
 from custom_components.blanco_unit_ha.data import BlancoUnitData, BlancoUnitSettings
 from custom_components.blanco_unit_ha.select import (
-    TemperatureSelect,
-    WaterHardnessSelect,
+    SELECTS,
+    BlancoUnitSelect,
     async_setup_entry,
 )
 
 from .conftest import setup_integration
+
+# Per select: option for the data of the mock_coordinator fixture, the
+# coordinator method that writes it, the settings field it shows and its options
+EXPECTED = {
+    "temperature": (
+        "7",
+        "set_temperature",
+        "set_point_cooling",
+        ["4", "5", "6", "7", "8", "9", "10"],
+    ),
+    "water_hardness": (
+        "5",
+        "set_water_hardness",
+        "wtr_hardness",
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+    ),
+    "heating_temperature": (
+        "95",
+        "set_heating_temperature",
+        "set_point_heating",
+        [str(temperature) for temperature in range(60, 101)],
+    ),
+}
+SETTERS = {setter for _, setter, _, _ in EXPECTED.values()}
+BASE_KEYS = {"temperature", "water_hardness"}
+# Selects that only a CHOICE.All (device type 2) gets
+CHOICE_ALL_KEYS = {"heating_temperature"}
 
 
 @pytest.fixture
@@ -38,9 +66,11 @@ def mock_coordinator():
             post_flush_quantity=100,
             set_point_cooling=7,
             wtr_hardness=5,
+            set_point_heating=95,
         ),
     )
     coordinator.set_temperature = AsyncMock()
+    coordinator.set_heating_temperature = AsyncMock()
     coordinator.set_water_hardness = AsyncMock()
     return coordinator
 
@@ -51,6 +81,11 @@ def mock_config_entry():
     entry = MagicMock()
     entry.entry_id = "test_entry_id"
     return entry
+
+
+def _description(key: str):
+    """Return the select description with the given key."""
+    return next(description for description in SELECTS if description.key == key)
 
 
 async def test_all_entities(
@@ -85,11 +120,23 @@ async def test_all_entities(
         )
 
 
+def test_descriptions_are_complete() -> None:
+    """Test that the descriptions are exactly the expected selects."""
+    keys = [description.key for description in SELECTS]
+
+    assert len(keys) == len(set(keys))
+    assert set(keys) == set(EXPECTED)
+    assert {
+        description.key for description in SELECTS if description.choice_all_only
+    } == CHOICE_ALL_KEYS
+
+
 @pytest.mark.parametrize(
-    ("device_type", "expected_count"),
+    ("device_type", "expected_keys"),
     [
-        (1, 2),
-        (2, 3),
+        (None, BASE_KEYS),
+        (1, BASE_KEYS),
+        (2, BASE_KEYS | CHOICE_ALL_KEYS),
     ],
 )
 async def test_async_setup_entry(
@@ -97,7 +144,7 @@ async def test_async_setup_entry(
     mock_config_entry,
     mock_coordinator,
     device_type,
-    expected_count,
+    expected_keys,
 ) -> None:
     """Test async_setup_entry creates correct select entities per device type."""
     mock_coordinator.data.device_type = device_type
@@ -109,161 +156,131 @@ async def test_async_setup_entry(
 
     await async_setup_entry(hass, mock_config_entry, mock_add_entities)
 
-    assert len(entities_added) == expected_count
+    assert all(isinstance(entity, BlancoUnitSelect) for entity in entities_added)
+    assert len(entities_added) == len(expected_keys)
+    assert {entity.entity_description.key for entity in entities_added} == (
+        expected_keys
+    )
+    assert {entity.unique_id for entity in entities_added} == {
+        f"AA:BB:CC:DD:EE:FF_{key}" for key in expected_keys
+    }
 
-    entity_types = [type(entity).__name__ for entity in entities_added]
-    assert "TemperatureSelect" in entity_types
-    assert "WaterHardnessSelect" in entity_types
-    if device_type == 2:
-        assert "HeatingTemperatureSelect" in entity_types
 
-
-async def test_temperature_select(mock_coordinator) -> None:
-    """Test TemperatureSelect."""
-    select = TemperatureSelect(mock_coordinator)
+@pytest.mark.parametrize(
+    "description", SELECTS, ids=lambda description: description.key
+)
+async def test_select(mock_coordinator, description) -> None:
+    """Test the option, the identity and the options of every select."""
+    option, _, _, options = EXPECTED[description.key]
+    select = BlancoUnitSelect(mock_coordinator, description)
 
     assert select.available is True
-    assert select.current_option == "7"
-    assert select.unique_id == "AA:BB:CC:DD:EE:FF_temperature"
+    assert select.current_option == option
+    assert select.options == options
+    assert select.unique_id == f"AA:BB:CC:DD:EE:FF_{description.key}"
+    assert select.translation_key == description.key
+    assert select.has_entity_name is True
+    assert select.entity_category is EntityCategory.CONFIG
+    assert select.entity_registry_visible_default is True
+    assert select.icon == description.icon
 
 
-async def test_temperature_select_options(mock_coordinator) -> None:
-    """Test TemperatureSelect has correct options."""
-    select = TemperatureSelect(mock_coordinator)
+@pytest.mark.parametrize(
+    "description", SELECTS, ids=lambda description: description.key
+)
+async def test_select_different_values(mock_coordinator, description) -> None:
+    """Test every select shows the current value of its settings field."""
+    _, _, field, options = EXPECTED[description.key]
+    select = BlancoUnitSelect(mock_coordinator, description)
 
-    expected_options = ["4", "5", "6", "7", "8", "9", "10"]
-    assert select.options == expected_options
+    for option in (options[0], options[-1]):
+        setattr(mock_coordinator.data.settings, field, int(option))
+        assert select.current_option == option
+
+
+@pytest.mark.parametrize(
+    "description", SELECTS, ids=lambda description: description.key
+)
+async def test_select_all_options(mock_coordinator, description) -> None:
+    """Test every select writes each of its options as an integer."""
+    _, setter, _, options = EXPECTED[description.key]
+    select = BlancoUnitSelect(mock_coordinator, description)
+
+    for option in options:
+        await select.async_select_option(option)
+
+    mock_setter = getattr(mock_coordinator, setter)
+    assert mock_setter.call_count == len(options)
+    for option in options:
+        mock_setter.assert_any_call(int(option))
+    for other in SETTERS - {setter}:
+        getattr(mock_coordinator, other).assert_not_called()
 
 
 async def test_temperature_select_option(mock_coordinator) -> None:
-    """Test TemperatureSelect async_select_option method."""
-    select = TemperatureSelect(mock_coordinator)
+    """Test the cooling temperature is written as an integer."""
+    select = BlancoUnitSelect(mock_coordinator, _description("temperature"))
 
     await select.async_select_option("8")
 
     mock_coordinator.set_temperature.assert_called_once_with(8)
-
-
-async def test_temperature_select_unavailable(mock_coordinator) -> None:
-    """Test TemperatureSelect when settings is None."""
-    mock_coordinator.data.settings = None
-    select = TemperatureSelect(mock_coordinator)
-
-    assert select.available is False
-    assert select.current_option is None
-
-
-async def test_water_hardness_select(mock_coordinator) -> None:
-    """Test WaterHardnessSelect."""
-    select = WaterHardnessSelect(mock_coordinator)
-
-    assert select.available is True
-    assert select.current_option == "5"
-    assert select.unique_id == "AA:BB:CC:DD:EE:FF_water_hardness"
-
-
-async def test_water_hardness_select_options(mock_coordinator) -> None:
-    """Test WaterHardnessSelect has correct options."""
-    select = WaterHardnessSelect(mock_coordinator)
-
-    expected_options = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
-    assert select.options == expected_options
 
 
 async def test_water_hardness_select_option(mock_coordinator) -> None:
-    """Test WaterHardnessSelect async_select_option method."""
-    select = WaterHardnessSelect(mock_coordinator)
+    """Test the water hardness is written as an integer."""
+    select = BlancoUnitSelect(mock_coordinator, _description("water_hardness"))
 
     await select.async_select_option("7")
 
     mock_coordinator.set_water_hardness.assert_called_once_with(7)
 
 
-async def test_water_hardness_select_unavailable(mock_coordinator) -> None:
-    """Test WaterHardnessSelect when settings is None."""
-    mock_coordinator.data.settings = None
-    select = WaterHardnessSelect(mock_coordinator)
+async def test_heating_temperature_select_option(mock_coordinator) -> None:
+    """Test the heating temperature is written as an integer."""
+    select = BlancoUnitSelect(mock_coordinator, _description("heating_temperature"))
 
-    assert select.available is False
-    assert select.current_option is None
+    await select.async_select_option("99")
 
-
-async def test_temperature_select_all_options(mock_coordinator) -> None:
-    """Test TemperatureSelect can select all valid options."""
-    select = TemperatureSelect(mock_coordinator)
-
-    for temp in ["4", "5", "6", "7", "8", "9", "10"]:
-        await select.async_select_option(temp)
-
-    assert mock_coordinator.set_temperature.call_count == 7
-    mock_coordinator.set_temperature.assert_any_call(4)
-    mock_coordinator.set_temperature.assert_any_call(5)
-    mock_coordinator.set_temperature.assert_any_call(6)
-    mock_coordinator.set_temperature.assert_any_call(7)
-    mock_coordinator.set_temperature.assert_any_call(8)
-    mock_coordinator.set_temperature.assert_any_call(9)
-    mock_coordinator.set_temperature.assert_any_call(10)
+    mock_coordinator.set_heating_temperature.assert_called_once_with(99)
 
 
-async def test_water_hardness_select_all_options(mock_coordinator) -> None:
-    """Test WaterHardnessSelect can select all valid options."""
-    select = WaterHardnessSelect(mock_coordinator)
-
-    for hardness in ["1", "2", "3", "4", "5", "6", "7", "8", "9"]:
-        await select.async_select_option(hardness)
-
-    assert mock_coordinator.set_water_hardness.call_count == 9
-    for i in range(1, 10):
-        mock_coordinator.set_water_hardness.assert_any_call(i)
-
-
-async def test_select_entity_when_data_unavailable(mock_coordinator) -> None:
-    """Test select entity when data is unavailable."""
+@pytest.mark.parametrize(
+    "description", SELECTS, ids=lambda description: description.key
+)
+async def test_select_when_data_unavailable(mock_coordinator, description) -> None:
+    """Test every select is unavailable when the device is unavailable."""
     mock_coordinator.data.available = False
-    select = TemperatureSelect(mock_coordinator)
+    select = BlancoUnitSelect(mock_coordinator, description)
 
     assert select.available is False
 
 
-async def test_temperature_select_different_values(mock_coordinator) -> None:
-    """Test TemperatureSelect with different current values."""
-    select = TemperatureSelect(mock_coordinator)
+async def test_heating_temperature_select_unavailable_without_setpoint(
+    mock_coordinator,
+) -> None:
+    """Test the heating temperature needs a heating setpoint to be available."""
+    mock_coordinator.data.settings.set_point_heating = 0
 
-    # Test with different temperature values
-    mock_coordinator.data.settings.set_point_cooling = 4
-    assert select.current_option == "4"
+    heating = BlancoUnitSelect(mock_coordinator, _description("heating_temperature"))
+    cooling = BlancoUnitSelect(mock_coordinator, _description("temperature"))
+    hardness = BlancoUnitSelect(mock_coordinator, _description("water_hardness"))
 
-    mock_coordinator.data.settings.set_point_cooling = 10
-    assert select.current_option == "10"
-
-
-async def test_water_hardness_select_different_values(mock_coordinator) -> None:
-    """Test WaterHardnessSelect with different current values."""
-    select = WaterHardnessSelect(mock_coordinator)
-
-    # Test with different hardness values
-    mock_coordinator.data.settings.wtr_hardness = 1
-    assert select.current_option == "1"
-
-    mock_coordinator.data.settings.wtr_hardness = 9
-    assert select.current_option == "9"
+    assert heating.available is False
+    assert heating.current_option == "0"
+    assert cooling.available is True
+    assert hardness.available is True
 
 
-async def test_temperature_select_string_to_int_conversion(mock_coordinator) -> None:
-    """Test that TemperatureSelect converts string to int."""
-    select = TemperatureSelect(mock_coordinator)
+async def test_temperature_select_attributes(mock_coordinator) -> None:
+    """Test device class, unit and icon of the selects."""
+    cooling = BlancoUnitSelect(mock_coordinator, _description("temperature"))
+    heating = BlancoUnitSelect(mock_coordinator, _description("heating_temperature"))
+    hardness = BlancoUnitSelect(mock_coordinator, _description("water_hardness"))
 
-    await select.async_select_option("8")
-
-    # Should convert to int
-    mock_coordinator.set_temperature.assert_called_once_with(8)
-
-
-async def test_water_hardness_select_string_to_int_conversion(mock_coordinator) -> None:
-    """Test that WaterHardnessSelect converts string to int."""
-    select = WaterHardnessSelect(mock_coordinator)
-
-    await select.async_select_option("7")
-
-    # Should convert to int
-    mock_coordinator.set_water_hardness.assert_called_once_with(7)
+    for select in (cooling, heating):
+        assert select.device_class == SensorDeviceClass.TEMPERATURE
+        assert select.unit_of_measurement == UnitOfTemperature.CELSIUS
+        assert select.icon is None
+    assert hardness.device_class is None
+    assert hardness.unit_of_measurement is None
+    assert hardness.icon == "mdi:water-opacity"
