@@ -814,7 +814,7 @@
     'supported_features': 0,
     'translation_key': 'post_flush_quantity',
     'unique_id': 'AA:BB:CC:DD:EE:FF_post_flush_quantity',
-    'unit_of_measurement': 'mL',
+    'unit_of_measurement': <UnitOfVolume.MILLILITERS: 'mL'>,
   })
 # ---
 # name: test_all_entities[sensor.test_blanco_unit_post_flush_quantity-state]
@@ -823,7 +823,7 @@
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'volume',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Post-Flush Quantity',
       <EntityStateAttribute.ICON: 'icon'>: 'mdi:water',
-      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: 'mL',
+      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfVolume.MILLILITERS: 'mL'>,
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_post_flush_quantity',
