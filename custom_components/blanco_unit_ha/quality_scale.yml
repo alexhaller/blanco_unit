@@ -2,30 +2,22 @@ rules:
   # Bronze
   action-setup: done
   appropriate-polling: done
-  brands:
-    status: todo
-    comment: |
-      Need to create branding assets (icon, logo) in the brands repository.
+  brands: done
   common-modules: done
   config-flow-test-coverage:
     status: todo
     comment: |
-      Tests need to be written.
+      tests/test_config_flow.py and tests/test_migration.py cover every step;
+      full coverage has not been measured yet (CI reports it).
   config-flow: done
   dependency-transparency: done
   docs-actions: done
-  docs-high-level-description:
-    status: todo
-    comment: |
-      Documentation needs to be created.
-  docs-installation-instructions:
-    status: todo
-    comment: |
-      Documentation needs to be created.
+  docs-high-level-description: done
+  docs-installation-instructions: done
   docs-removal-instructions:
     status: todo
     comment: |
-      Documentation needs to be created.
+      The README has no section on removing the integration.
   entity-event-setup:
     status: exempt
     comment: |
@@ -41,13 +33,10 @@ rules:
   action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters:
-    status: todo
+    status: exempt
     comment: |
-      Documentation needs to be created.
-  docs-installation-parameters:
-    status: todo
-    comment: |
-      Documentation needs to be created.
+      The integration has no options flow.
+  docs-installation-parameters: done
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done
@@ -56,7 +45,8 @@ rules:
   test-coverage:
     status: todo
     comment: |
-      Tests need to be written.
+      Every module has tests; the coverage above 95% the rule asks for has
+      not been measured yet (CI reports it).
 
   # Gold
   devices: done
@@ -66,34 +56,19 @@ rules:
     comment: |
       This is a Bluetooth device integration with no IP-based discovery.
   discovery: done
-  docs-data-update:
-    status: todo
-    comment: |
-      Documentation needs to be created.
-  docs-examples:
-    status: todo
-    comment: |
-      Documentation needs to be created.
+  docs-data-update: done
+  docs-examples: done
   docs-known-limitations:
     status: todo
     comment: |
-      Documentation needs to be created.
-  docs-supported-devices:
-    status: todo
-    comment: |
-      Documentation needs to be created.
-  docs-supported-functions:
-    status: todo
-    comment: |
-      Documentation needs to be created.
-  docs-troubleshooting:
-    status: todo
-    comment: |
-      Documentation needs to be created.
+      The README has no section on known limitations.
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
   docs-use-cases:
     status: todo
     comment: |
-      Documentation needs to be created.
+      The README lists features and example automations, but no use cases.
   dynamic-devices:
     status: exempt
     comment: |
@@ -123,4 +98,8 @@ rules:
     status: exempt
     comment: |
       This is a Bluetooth integration and does not use HTTP/websockets.
-  strict-typing: done
+  strict-typing:
+    status: todo
+    comment: |
+      mypy passes with its default settings; `mypy --strict` still reports
+      errors (values returned as Any, dict without type arguments).
