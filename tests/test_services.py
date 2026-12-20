@@ -37,16 +37,8 @@ from custom_components.blanco_unit_ha.services import (
     SERVICE_DEVICE_ONLY_SCHEMA,
     SERVICE_DISPENSE_WATER_SCHEMA,
     _get_coordinator,
-    _validate_amount_ml,
     async_setup_services,
 )
-
-
-def test_validate_amount_ml_valid():
-    """Test _validate_amount_ml with valid multiples of 100."""
-    assert _validate_amount_ml(100) == 100
-    assert _validate_amount_ml(200) == 200
-    assert _validate_amount_ml(1500) == 1500
 
 
 def test_dispense_water_schema_valid():
@@ -69,7 +61,7 @@ def test_dispense_water_schema_invalid_amount():
         SERVICE_DISPENSE_WATER_SCHEMA(
             {
                 HA_SERVICE_ATTR_DEVICE_ID: "test_device_id",
-                HA_SERVICE_ATTR_AMOUNT_ML: 1,
+                HA_SERVICE_ATTR_AMOUNT_ML: 49,
                 HA_SERVICE_ATTR_CO2_INTENSITY: 2,
             }
         )

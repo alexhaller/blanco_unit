@@ -43,6 +43,22 @@ REDISCOVERY_DELAY = 5
 # Request parameters that must not end up in logs
 SECRET_PARS = ("new_pass", "password")
 
+
+def is_valid_pin(pin: str) -> bool:
+    """Return whether the PIN has the five digits the unit expects."""
+    return len(pin) == 5 and pin.isdigit()
+
+
+def redact_pars(pars: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Return request parameters with the secret ones redacted."""
+    if not pars:
+        return pars
+    return {
+        key: "**REDACTED**" if key in SECRET_PARS else value
+        for key, value in pars.items()
+    }
+
+
 # -------------------------------
 # region Exceptions
 # -------------------------------
@@ -189,7 +205,7 @@ class _ChangePinPars:
 
     def to_pars(self) -> dict[str, Any]:
         """Convert to parameters dictionary."""
-        if len(self.new_pin) != 5 or not self.new_pin.isdigit():
+        if not is_valid_pin(self.new_pin):
             raise ValueError("PIN must be 5 digits")
         return {"new_pass": self.new_pin}
 
@@ -253,10 +269,7 @@ def _loggable_envelope(envelope: _RequestEnvelope) -> dict[str, Any]:
             data[key] = "**REDACTED**"
     body = data.get("body")
     if isinstance(body, dict) and (pars := body.get("pars")):
-        body["pars"] = {
-            key: "**REDACTED**" if key in SECRET_PARS else value
-            for key, value in pars.items()
-        }
+        body["pars"] = redact_pars(pars)
     return data
 
 
@@ -505,43 +518,24 @@ class _BlancoUnitProtocol:
         self, client: BleakClient, pin: str
     ) -> dict[str, Any]:
         """Send pairing request and return parsed response."""
-        meta = _RequestMeta(evt_type=10, dev_id=None, dev_type=None)
-        body = _RequestBody(meta=meta, pars={})
-
-        req_id = secrets.randbelow(9000000) + 1000000
-        salt = f"{self.session_id}{req_id}"
-        token = self.calculate_token(pin, salt)
-
-        envelope = _RequestEnvelope(
-            session=self.session_id, id=req_id, token=token, salt=salt, body=body
+        return await self.send_request(
+            client, pin, dev_id=None, dev_type=None, evt_type=10, pars={}
         )
-
-        # Increment message ID counter (1-255)
-        self.msg_id_counter = (self.msg_id_counter % 254) + 1
-
-        request_dict = envelope.to_dict()
-        packets = self.create_packets(request_dict, self.msg_id_counter)
-
-        _LOGGER.debug("Sending pairing data: %s", _loggable_envelope(envelope))
-        _LOGGER.debug(
-            "Sending pairing request (ReqID: %s, %d packets)", req_id, len(packets)
-        )
-
-        await self._write_packets(client, packets)
-        chunks = await self.read_response_chunks(client)
-        return self.parse_response(chunks)
 
     async def send_request(
         self,
         client: BleakClient,
         pin: str,
-        dev_id: str,
-        dev_type: int,
+        dev_id: str | None,
+        dev_type: int | None,
         evt_type: int,
         ctrl: int | None = None,
         pars: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Send a general request and return parsed response."""
+        """Send a request and return parsed response.
+
+        The pairing request is the one sent without device ID and type.
+        """
         meta = _RequestMeta(evt_type=evt_type, dev_id=dev_id, dev_type=dev_type)
         opts_dict: dict[str, int] | None = {"ctrl": ctrl} if ctrl is not None else None
         body = _RequestBody(meta=meta, opts=opts_dict, pars=pars)
@@ -596,7 +590,7 @@ class BlancoUnitBluetoothClient:
             device: The BLEDevice instance representing the Blanco Unit.
             connection_callback: Callback for connection state changes.
         """
-        if len(pin) != 5 or not pin.isdigit():
+        if not is_valid_pin(pin):
             raise ValueError("PIN must be exactly 5 digits")
 
         self._pin = pin
@@ -696,11 +690,11 @@ class BlancoUnitBluetoothClient:
         """Perform initial pairing to get device ID and device type.
 
         Returns:
-            Tuple of (dev_id, dev_type).
+            The validation result with device ID and device type.
 
         Raises:
             BlancoUnitAuthenticationError: If PIN is wrong (error code 4).
-            BlancoUnitConnectionError: If device ID cannot be extracted.
+            BlancoUnitConnectionError: If device ID or type cannot be extracted.
         """
         # Validate PIN and get response
         validation = await validate_pin(client, self._pin, protocol)
@@ -761,11 +755,11 @@ class BlancoUnitBluetoothClient:
         resp = await self._execute_transaction(evt_type=7, ctrl=3, pars={"evt_type": 2})
         pars = self._protocol().extract_pars(resp)
         return BlancoUnitSystemInfo(
-            sw_ver_comm_con=pars.get("sw_ver_comm_con", {}).get("val", "Unknown"),
-            sw_ver_elec_con=pars.get("sw_ver_elec_con", {}).get("val", "Unknown"),
-            sw_ver_main_con=pars.get("sw_ver_main_con", {}).get("val", "Unknown"),
-            dev_name=pars.get("dev_name", {}).get("val", "Unknown"),
-            reset_cnt=pars.get("reset_cnt", {}).get("val", 0),
+            sw_ver_comm_con=_val(pars, "sw_ver_comm_con", "Unknown"),
+            sw_ver_elec_con=_val(pars, "sw_ver_elec_con", "Unknown"),
+            sw_ver_main_con=_val(pars, "sw_ver_main_con", "Unknown"),
+            dev_name=_val(pars, "dev_name", "Unknown"),
+            reset_cnt=_val(pars, "reset_cnt", 0),
         )
 
     async def get_settings(self) -> BlancoUnitSettings:
@@ -773,17 +767,17 @@ class BlancoUnitBluetoothClient:
         resp = await self._execute_transaction(evt_type=7, ctrl=3, pars={"evt_type": 5})
         pars = self._protocol().extract_pars(resp)
         return BlancoUnitSettings(
-            calib_still_wtr=pars.get("calib_still_wtr", {}).get("val", 0),
-            calib_soda_wtr=pars.get("calib_soda_wtr", {}).get("val", 0),
-            filter_life_tm=pars.get("filter_life_tm", {}).get("val", 0),
-            post_flush_quantity=pars.get("post_flush_quantity", {}).get("val", 0),
-            set_point_cooling=pars.get("set_point_cooling", {}).get("val", 0),
-            wtr_hardness=pars.get("wtr_hardness", {}).get("val", 0),
+            calib_still_wtr=_val(pars, "calib_still_wtr", 0),
+            calib_soda_wtr=_val(pars, "calib_soda_wtr", 0),
+            filter_life_tm=_val(pars, "filter_life_tm", 0),
+            post_flush_quantity=_val(pars, "post_flush_quantity", 0),
+            set_point_cooling=_val(pars, "set_point_cooling", 0),
+            wtr_hardness=_val(pars, "wtr_hardness", 0),
             # CHOICE.All specific fields
-            set_point_heating=pars.get("set_point_heating", {}).get("val", 0),
-            calib_hot_wtr=pars.get("calib_hot_wtr", {}).get("val", 0),
-            gbl_medium_wtr_ratio=pars.get("gbl_medium_wtr_ratio", {}).get("val", 0.0),
-            gbl_classic_wtr_ratio=pars.get("gbl_classic_wtr_ratio", {}).get("val", 0.0),
+            set_point_heating=_val(pars, "set_point_heating", 0),
+            calib_hot_wtr=_val(pars, "calib_hot_wtr", 0),
+            gbl_medium_wtr_ratio=_val(pars, "gbl_medium_wtr_ratio", 0.0),
+            gbl_classic_wtr_ratio=_val(pars, "gbl_classic_wtr_ratio", 0.0),
         )
 
     async def get_status(self) -> BlancoUnitStatus:
@@ -791,20 +785,20 @@ class BlancoUnitBluetoothClient:
         resp = await self._execute_transaction(evt_type=7, ctrl=3, pars={"evt_type": 6})
         pars = self._protocol().extract_pars(resp)
         return BlancoUnitStatus(
-            tap_state=pars.get("tap_state", {}).get("val", 0),
-            filter_rest=pars.get("filter_rest", {}).get("val", 0),
-            co2_rest=pars.get("co2_rest", {}).get("val", 0),
-            wtr_disp_active=pars.get("wtr_disp_active", {}).get("val", False),
-            firm_upd_avlb=pars.get("firm_upd_avlb", {}).get("val", False),
-            set_point_cooling=pars.get("set_point_cooling", {}).get("val", 0),
-            clean_mode_state=pars.get("clean_mode_state", {}).get("val", 0),
-            err_bits=pars.get("err_bits", {}).get("val", 0),
+            tap_state=_val(pars, "tap_state", 0),
+            filter_rest=_val(pars, "filter_rest", 0),
+            co2_rest=_val(pars, "co2_rest", 0),
+            wtr_disp_active=_val(pars, "wtr_disp_active", False),
+            firm_upd_avlb=_val(pars, "firm_upd_avlb", False),
+            set_point_cooling=_val(pars, "set_point_cooling", 0),
+            clean_mode_state=_val(pars, "clean_mode_state", 0),
+            err_bits=_val(pars, "err_bits", 0),
             # CHOICE.All specific fields
-            temp_boil_1=pars.get("temp_boil_1", {}).get("val", 0),
-            temp_boil_2=pars.get("temp_boil_2", {}).get("val", 0),
-            temp_comp=pars.get("temp_comp", {}).get("val", 0),
-            main_controller_status=pars.get("main_controller_status", {}).get("val", 0),
-            conn_controller_status=pars.get("conn_controller_status", {}).get("val", 0),
+            temp_boil_1=_val(pars, "temp_boil_1", 0),
+            temp_boil_2=_val(pars, "temp_boil_2", 0),
+            temp_comp=_val(pars, "temp_comp", 0),
+            main_controller_status=_val(pars, "main_controller_status", 0),
+            conn_controller_status=_val(pars, "conn_controller_status", 0),
         )
 
     async def get_device_identity(self) -> BlancoUnitIdentity:
@@ -821,15 +815,15 @@ class BlancoUnitBluetoothClient:
         resp = await self._execute_transaction(evt_type=7, ctrl=10, pars={})
         pars = self._protocol().extract_pars(resp)
         return BlancoUnitWifiInfo(
-            cloud_connect=pars.get("cloud_connect", {}).get("val", False),
-            ssid=pars.get("ssid", {}).get("val", ""),
-            signal=pars.get("signal", {}).get("val", 0),
-            ip=pars.get("ip", {}).get("val", ""),
-            ble_mac=pars.get("b_mac", {}).get("val", ""),
-            wifi_mac=pars.get("w_mac", {}).get("val", ""),
-            gateway=pars.get("default_gateway", {}).get("val", ""),
-            gateway_mac=pars.get("default_gateway_mac", {}).get("val", ""),
-            subnet=pars.get("subnet", {}).get("val", ""),
+            cloud_connect=_val(pars, "cloud_connect", False),
+            ssid=_val(pars, "ssid", ""),
+            signal=_val(pars, "signal", 0),
+            ip=_val(pars, "ip", ""),
+            ble_mac=_val(pars, "b_mac", ""),
+            wifi_mac=_val(pars, "w_mac", ""),
+            gateway=_val(pars, "default_gateway", ""),
+            gateway_mac=_val(pars, "default_gateway_mac", ""),
+            subnet=_val(pars, "subnet", ""),
         )
 
     # -------------------------------
@@ -857,10 +851,10 @@ class BlancoUnitBluetoothClient:
         return resp.get("type") == 2
 
     async def set_heating_temperature(self, heating_celsius: int) -> bool:
-        """Set heating/boiling temperature (85-100°C, CHOICE.All only).
+        """Set heating/boiling temperature (60-100°C, CHOICE.All only).
 
         Args:
-            heating_celsius: Target heating temperature in Celsius (85-100).
+            heating_celsius: Target heating temperature in Celsius (60-100).
 
         Returns:
             True if successful.
@@ -917,7 +911,7 @@ class BlancoUnitBluetoothClient:
         """Dispense water with specified amount and carbonation.
 
         Args:
-            amount_ml: Amount in milliliters (100-1500, must be multiple of 100).
+            amount_ml: Amount in milliliters (at least 50).
             co2_intensity: CO2 carbonation level (1=still, 2=medium, 3=high).
 
         Returns:
@@ -1086,42 +1080,30 @@ class PinValidationResult:
     dev_type: int | None
 
 
-def _extract_device_id(response: dict[str, Any]) -> str | None:
-    """Extract device ID from a pairing response.
-
-    Args:
-        response: The response dictionary from a pairing request.
-
-    Returns:
-        The device ID if found, None otherwise.
-    """
+def _extract_meta(response: dict[str, Any], key: str) -> Any:
+    """Return a value of the meta section of a pairing response, if present."""
     try:
-        body = response.get("body", {})
-        meta = body.get("meta", {})
-        if "dev_id" in meta:
-            return meta["dev_id"]
-    except (KeyError, TypeError):
+        meta = response.get("body", {}).get("meta", {})
+        if key in meta:
+            return meta[key]
+    except KeyError, TypeError:
         pass
     return None
+
+
+def _extract_device_id(response: dict[str, Any]) -> str | None:
+    """Extract the device ID from a pairing response."""
+    return _extract_meta(response, "dev_id")
 
 
 def _extract_device_type(response: dict[str, Any]) -> int | None:
-    """Extract device type from a pairing response.
+    """Extract the device type from a pairing response."""
+    return _extract_meta(response, "dev_type")
 
-    Args:
-        response: The response dictionary from a pairing request.
 
-    Returns:
-        The device type if found, None otherwise.
-    """
-    try:
-        body = response.get("body", {})
-        meta = body.get("meta", {})
-        if "dev_type" in meta:
-            return meta["dev_type"]
-    except (KeyError, TypeError):
-        pass
-    return None
+def _val(pars: dict[str, Any], key: str, default: Any) -> Any:
+    """Return the value the unit wraps as {key: {"val": value}}."""
+    return pars.get(key, {}).get("val", default)
 
 
 # Set once the small-MTU warning has been emitted, so reconnects stay quiet.
@@ -1315,16 +1297,18 @@ async def validate_pin(
 
     Returns:
         PinValidationResult containing:
-            - is_valid: True if PIN is valid, False if wrong PIN (error code 4)
-            - response: The full response from the pairing attempt
-            - dev_id: The device ID if pairing was successful, None otherwise
+            - is_valid: True if the unit accepted the PIN and named its device
+              ID, False if it rejected the PIN (error code 4) or named none
+            - dev_id: The device ID from the response, None if it has none
+            - dev_type: The device type from the response, None if it has none
 
     Raises:
-        ValueError: If PIN format is invalid.
-        TimeoutError: If response chunks cannot be read completely.
-        Any other exceptions are propagated (connection errors, etc.)
+        ValueError: If PIN format is invalid or the response cannot be parsed.
+        BlancoUnitGattTimeoutError: If a GATT read or write does not complete.
+        BlancoUnitConnectionError: If the request cannot be written or no
+            complete response is read.
     """
-    if len(pin) != 5 or not pin.isdigit():
+    if not is_valid_pin(pin):
         raise ValueError("PIN must be exactly 5 digits")
 
     _LOGGER.debug("Validating PIN")

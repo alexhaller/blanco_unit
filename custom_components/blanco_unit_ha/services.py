@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
-from .client import SECRET_PARS
+from .client import is_valid_pin, redact_pars
 from .const import (
     CONF_PIN,
     DOMAIN,
@@ -40,10 +40,10 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # Service schemas
-def _validate_amount_ml(value: int) -> int:
-    """Validate amount is minimum 50."""
-    if value < 50:
-        raise probatio.Invalid("Amount must be at least 50ml")
+def _validate_pin(value: str) -> str:
+    """Validate the PIN has five digits."""
+    if not is_valid_pin(value):
+        raise probatio.Invalid("PIN must be exactly 5 digits")
     return value
 
 
@@ -51,9 +51,7 @@ SERVICE_DISPENSE_WATER_SCHEMA = probatio.Schema(
     {
         probatio.Required(HA_SERVICE_ATTR_DEVICE_ID): cv.string,
         probatio.Required(HA_SERVICE_ATTR_AMOUNT_ML): probatio.All(
-            probatio.Coerce(int),
-            probatio.Range(min=50),
-            _validate_amount_ml,
+            probatio.Coerce(int), probatio.Range(min=50)
         ),
         probatio.Required(HA_SERVICE_ATTR_CO2_INTENSITY): probatio.All(
             probatio.Coerce(int), probatio.In([1, 2, 3])
@@ -65,9 +63,7 @@ SERVICE_CHANGE_PIN_SCHEMA = probatio.Schema(
     {
         probatio.Required(HA_SERVICE_ATTR_DEVICE_ID): cv.string,
         probatio.Required(HA_SERVICE_ATTR_NEW_PIN): probatio.All(
-            cv.string,
-            probatio.Length(min=5, max=5),
-            probatio.Match(r"^\d{5}$"),
+            cv.string, _validate_pin
         ),
         probatio.Optional(HA_SERVICE_ATTR_UPDATE_CONFIG, default=False): cv.boolean,
     }
@@ -173,10 +169,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "Testing protocol parameters: evt_type=%d, ctrl=%s, pars=%s",
             evt_type,
             ctrl,
-            {
-                key: "**REDACTED**" if key in SECRET_PARS else value
-                for key, value in (pars or {}).items()
-            },
+            redact_pars(pars),
         )
 
         # Test the specific parameter combination
