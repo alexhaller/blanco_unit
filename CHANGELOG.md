@@ -1,3 +1,20 @@
+## [4.0.0](https://github.com/alexhaller/blanco_unit/compare/v3.1.2...v4.0.0) (2026-12-20)
+
+### ⚠ BREAKING CHANGES
+
+* the entity IDs of the cooling and heating temperature change from select.<name> to number.<name>. Automations, scripts, scenes and dashboards that use the selects or select.select_option on them must use the number entities and number.set_value. The history of the selects stays under their old entity IDs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+### Bug Fixes
+
+* identify the device by the entry's unique ID, not the unit's address ([d3cdf48](https://github.com/alexhaller/blanco_unit/commit/d3cdf483ea6212921078bb17c95cf0de60e3b721))
+* reject an answer that carries another request's id ([f01a03a](https://github.com/alexhaller/blanco_unit/commit/f01a03a697116707a41d64b7d27fc9e7333c6a1c))
+
+### Code Refactoring
+
+* make the cooling and heating temperature number entities ([3e9e7a5](https://github.com/alexhaller/blanco_unit/commit/3e9e7a5fe3b24ac49688fa51c861041dcb835c66))
+
 ## [3.1.2](https://github.com/alexhaller/blanco_unit/compare/v3.1.1...v3.1.2) (2026-12-20)
 
 ### Bug Fixes
