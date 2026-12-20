@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from unittest.mock import MagicMock
 
+from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
 
-from custom_components.blanco_unit_ha.const import CONF_MAC, CONF_PIN
+from custom_components.blanco_unit_ha.const import CONF_DEV_ID, CONF_MAC, CONF_PIN
 from custom_components.blanco_unit_ha.data import (
     BlancoUnitData,
     BlancoUnitIdentity,
@@ -84,10 +86,24 @@ async def test_async_get_config_entry_diagnostics(hass: HomeAssistant) -> None:
 
     # Verify structure
     assert "config_entry_data" in diagnostics
-    assert "blanco:unit_data" in diagnostics
+    assert "blanco_unit_data" in diagnostics
 
-    # Verify coordinator data is included
-    assert diagnostics["blanco:unit_data"] == mock_coordinator.data
+    # Verify coordinator data is included, without what identifies the unit
+    expected = asdict(mock_coordinator.data)
+    expected["device_id"] = REDACTED
+    expected["identity"] = {"serial_no": REDACTED, "service_code": REDACTED}
+    expected["wifi_info"] = {
+        "cloud_connect": True,
+        "ssid": REDACTED,
+        "signal": -50,
+        "ip": REDACTED,
+        "ble_mac": REDACTED,
+        "wifi_mac": REDACTED,
+        "gateway": REDACTED,
+        "gateway_mac": REDACTED,
+        "subnet": "255.255.255.0",
+    }
+    assert diagnostics["blanco_unit_data"] == expected
 
     # Verify config entry data is present
     assert diagnostics["config_entry_data"] is not None
@@ -108,6 +124,7 @@ async def test_diagnostics_redacts_sensitive_data(hass: HomeAssistant) -> None:
     mock_entry.data = {
         CONF_MAC: "AA:BB:CC:DD:EE:FF",
         CONF_PIN: 12345,
+        CONF_DEV_ID: "test_device_id",
         "conf_name": "Test Device",
     }
     mock_entry.runtime_data = mock_coordinator
@@ -118,6 +135,8 @@ async def test_diagnostics_redacts_sensitive_data(hass: HomeAssistant) -> None:
     # Verify sensitive data is redacted
     assert diagnostics["config_entry_data"][CONF_MAC] == "**REDACTED**"
     assert diagnostics["config_entry_data"][CONF_PIN] == "**REDACTED**"
+    assert diagnostics["config_entry_data"][CONF_DEV_ID] == "**REDACTED**"
+    assert "test_device_id" not in str(diagnostics)
 
     # Verify non-sensitive data is not redacted
     assert diagnostics["config_entry_data"]["conf_name"] == "Test Device"
@@ -151,12 +170,13 @@ async def test_diagnostics_with_partial_data(hass: HomeAssistant) -> None:
 
     # Verify structure exists
     assert "config_entry_data" in diagnostics
-    assert "blanco:unit_data" in diagnostics
+    assert "blanco_unit_data" in diagnostics
 
     # Verify partial data is included
-    assert diagnostics["blanco:unit_data"].connected is False
-    assert diagnostics["blanco:unit_data"].available is False
-    assert diagnostics["blanco:unit_data"].system_info is None
+    assert diagnostics["blanco_unit_data"]["connected"] is False
+    assert diagnostics["blanco_unit_data"]["available"] is False
+    assert diagnostics["blanco_unit_data"]["system_info"] is None
+    assert diagnostics["blanco_unit_data"]["wifi_info"] is None
 
 
 async def test_diagnostics_includes_all_data_fields(hass: HomeAssistant) -> None:
@@ -221,47 +241,32 @@ async def test_diagnostics_includes_all_data_fields(hass: HomeAssistant) -> None
     diagnostics = await async_get_config_entry_diagnostics(hass, mock_entry)
 
     # Verify all data fields are present
-    data = diagnostics["blanco:unit_data"]
-    assert data.connected is True
-    assert data.available is True
-    assert data.device_id == "test_device_id"
+    data = diagnostics["blanco_unit_data"]
+    assert data["connected"] is True
+    assert data["available"] is True
+    assert data["device_type"] is None
 
-    # System info
-    assert data.system_info.sw_ver_comm_con == "1.0.0"
-    assert data.system_info.sw_ver_elec_con == "1.1.0"
-    assert data.system_info.sw_ver_main_con == "1.2.0"
-    assert data.system_info.dev_name == "Test Device"
-    assert data.system_info.reset_cnt == 10
+    # what does not identify the unit is reported as it is
+    source = mock_coordinator.data
+    assert data["system_info"] == asdict(source.system_info)
+    assert data["settings"] == asdict(source.settings)
+    assert data["status"] == asdict(source.status)
+    assert data["wifi_info"]["cloud_connect"] is False
+    assert data["wifi_info"]["signal"] == -60
+    assert data["wifi_info"]["subnet"] == "255.255.255.0"
 
-    # Settings
-    assert data.settings.calib_still_wtr == 6
-    assert data.settings.calib_soda_wtr == 7
-    assert data.settings.filter_life_tm == 400
-    assert data.settings.post_flush_quantity == 150
-    assert data.settings.set_point_cooling == 8
-    assert data.settings.wtr_hardness == 6
-
-    # Status
-    assert data.status.tap_state == 1
-    assert data.status.filter_rest == 85
-    assert data.status.co2_rest == 90
-    assert data.status.wtr_disp_active is True
-    assert data.status.firm_upd_avlb is True
-    assert data.status.set_point_cooling == 8
-    assert data.status.clean_mode_state == 1
-    assert data.status.err_bits == 2
-
-    # Identity
-    assert data.identity.serial_no == "789012"
-    assert data.identity.service_code == "GHIJKL"
-
-    # WiFi info
-    assert data.wifi_info.cloud_connect is False
-    assert data.wifi_info.ssid == "MyNetwork"
-    assert data.wifi_info.signal == -60
-    assert data.wifi_info.ip == "10.0.0.50"
-    assert data.wifi_info.ble_mac == "BB:CC:DD:EE:FF:00"
-    assert data.wifi_info.wifi_mac == "CC:DD:EE:FF:00:11"
-    assert data.wifi_info.gateway == "10.0.0.1"
-    assert data.wifi_info.gateway_mac == "DD:EE:FF:00:11:22"
-    assert data.wifi_info.subnet == "255.255.255.0"
+    # nothing that identifies the unit or its network is left
+    report = str(diagnostics)
+    for secret in (
+        "test_device_id",
+        "789012",
+        "GHIJKL",
+        "MyNetwork",
+        "10.0.0.50",
+        "10.0.0.1",
+        "BB:CC:DD:EE:FF:00",
+        "CC:DD:EE:FF:00:11",
+        "DD:EE:FF:00:11:22",
+        "54321",
+    ):
+        assert secret not in report

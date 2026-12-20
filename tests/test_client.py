@@ -336,6 +336,24 @@ def test_protocol_parse_response_invalid_json():
         protocol.parse_response([packet])
 
 
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        [],
+        [b""],
+        [b"\xff"],
+        [b"\xff\x00\x01\x0a"],
+        [bytes([0xFF, 0x00, 2, 10, 0x00]) + b"{}", b""],
+    ],
+)
+def test_protocol_parse_response_short_chunk(chunks: list[bytes]) -> None:
+    """A chunk too short for its header is malformed, not an IndexError."""
+    protocol = _BlancoUnitProtocol()
+
+    with pytest.raises(ValueError, match="Invalid chunk stream|message ID mismatch"):
+        protocol.parse_response(chunks)
+
+
 def test_protocol_extract_pars():
     """Test extracting parameters from response."""
     protocol = _BlancoUnitProtocol()
@@ -2548,3 +2566,52 @@ async def test_bluetooth_client_transactions_do_not_overlap():
     )
 
     assert not overlapped
+
+
+def _client_without_connection() -> BlancoUnitBluetoothClient:
+    device = BLEDevice(address="AA:BB:CC:DD:EE:FF", name="Test Device", details={})
+    return BlancoUnitBluetoothClient(
+        pin="12345", device=device, connection_callback=MagicMock()
+    )
+
+
+@pytest.mark.asyncio
+async def test_protocol_test_lets_a_rejected_pin_through():
+    """A rejected PIN must reach the caller, it is not a failed test request."""
+    client = _client_without_connection()
+
+    with (
+        patch.object(
+            client,
+            "_execute_transaction",
+            AsyncMock(side_effect=BlancoUnitAuthenticationError()),
+        ),
+        pytest.raises(BlancoUnitAuthenticationError),
+    ):
+        await client.test_protocol_parameters(7, 3, {"evt_type": 2})
+
+
+@pytest.mark.asyncio
+async def test_protocol_test_logs_a_failure_without_secrets(
+    caplog: pytest.LogCaptureFixture,
+):
+    """Other failures only return None, and their log line has no secrets."""
+    client = _client_without_connection()
+
+    with (
+        caplog.at_level("DEBUG", logger="custom_components.blanco_unit_ha.client"),
+        patch.object(
+            client,
+            "_execute_transaction",
+            AsyncMock(side_effect=BlancoUnitConnectionError("no answer")),
+        ),
+    ):
+        result = await client.test_protocol_parameters(
+            7, 7, {"ssid": "home", "password": "hunter2", "new_pass": "54321"}
+        )
+
+    assert result is None
+    assert "Test failed" in caplog.text
+    assert "home" in caplog.text
+    assert "hunter2" not in caplog.text
+    assert "54321" not in caplog.text

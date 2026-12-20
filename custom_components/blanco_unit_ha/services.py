@@ -6,13 +6,14 @@ import json
 import logging
 
 import probatio
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.service import async_register_admin_service
 
-from .client import SECRET_PARS
+from .client import is_valid_pin, redact_pars
 from .const import (
     CONF_PIN,
     DOMAIN,
@@ -40,10 +41,10 @@ _LOGGER = logging.getLogger(__name__)
 
 
 # Service schemas
-def _validate_amount_ml(value: int) -> int:
-    """Validate amount is minimum 50."""
-    if value < 50:
-        raise probatio.Invalid("Amount must be at least 50ml")
+def _validate_pin(value: str) -> str:
+    """Validate the PIN has five digits."""
+    if not is_valid_pin(value):
+        raise probatio.Invalid("PIN must be exactly 5 digits")
     return value
 
 
@@ -51,9 +52,7 @@ SERVICE_DISPENSE_WATER_SCHEMA = probatio.Schema(
     {
         probatio.Required(HA_SERVICE_ATTR_DEVICE_ID): cv.string,
         probatio.Required(HA_SERVICE_ATTR_AMOUNT_ML): probatio.All(
-            probatio.Coerce(int),
-            probatio.Range(min=50),
-            _validate_amount_ml,
+            probatio.Coerce(int), probatio.Range(min=50)
         ),
         probatio.Required(HA_SERVICE_ATTR_CO2_INTENSITY): probatio.All(
             probatio.Coerce(int), probatio.In([1, 2, 3])
@@ -65,9 +64,7 @@ SERVICE_CHANGE_PIN_SCHEMA = probatio.Schema(
     {
         probatio.Required(HA_SERVICE_ATTR_DEVICE_ID): cv.string,
         probatio.Required(HA_SERVICE_ATTR_NEW_PIN): probatio.All(
-            cv.string,
-            probatio.Length(min=5, max=5),
-            probatio.Match(r"^\d{5}$"),
+            cv.string, _validate_pin
         ),
         probatio.Optional(HA_SERVICE_ATTR_UPDATE_CONFIG, default=False): cv.boolean,
     }
@@ -138,21 +135,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
         # If update_config is True, update the config entry with the new PIN
         if update_config:
-            device_id = call.data[HA_SERVICE_ATTR_DEVICE_ID]
-            registry = dr.async_get(hass)
-            device = registry.async_get(device_id)
-            if device:
-                entry_id = next(iter(device.config_entries))
-                entry = hass.config_entries.async_get_entry(entry_id)
-                if entry:
-                    # Update the config entry with the new PIN
-                    hass.config_entries.async_update_entry(
-                        entry,
-                        data={**entry.data, CONF_PIN: new_pin},
-                    )
-                    _LOGGER.info("Updated config entry with new PIN")
-                    # Reload the config entry to reconnect with new PIN
-                    await hass.config_entries.async_reload(entry_id)
+            entry = coordinator.config_entry
+            hass.config_entries.async_update_entry(
+                entry,
+                data={**entry.data, CONF_PIN: new_pin},
+            )
+            _LOGGER.info("Updated config entry with new PIN")
+            # Reload the config entry to reconnect with new PIN
+            await hass.config_entries.async_reload(entry.entry_id)
 
     async def handle_scan_protocol(call: ServiceCall) -> dict:
         """Handle the scan_protocol_parameters service call."""
@@ -173,10 +163,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             "Testing protocol parameters: evt_type=%d, ctrl=%s, pars=%s",
             evt_type,
             ctrl,
-            {
-                key: "**REDACTED**" if key in SECRET_PARS else value
-                for key, value in (pars or {}).items()
-            },
+            redact_pars(pars),
         )
 
         # Test the specific parameter combination
@@ -312,44 +299,38 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
 
 def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> BlancoUnitCoordinator:
-    """Extract device_id from service call and return the coordinator."""
-    device_id = call.data.get(HA_SERVICE_ATTR_DEVICE_ID)
-    if not device_id:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="device_id_not_specified",
-        )
+    """Return the coordinator of the device the service call names."""
+    device_id: str = call.data[HA_SERVICE_ATTR_DEVICE_ID]
 
-    registry = dr.async_get(hass)
-    device = registry.async_get(device_id)
+    device = dr.async_get(hass).async_get(device_id)
     if not device:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="device_not_found",
-            translation_placeholders={
-                "device_id": str(device_id),
-            },
+            translation_placeholders={"device_id": device_id},
         )
 
-    entry_id = next(iter(device.config_entries))
-    entry = hass.config_entries.async_get_entry(entry_id)
-    if entry is None:
+    # A device can belong to entries of other integrations as well
+    entries = [
+        entry
+        for entry_id in device.config_entries
+        if (entry := hass.config_entries.async_get_entry(entry_id)) is not None
+        and entry.domain == DOMAIN
+    ]
+    if not entries:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="config_entry_not_found",
-            translation_placeholders={
-                "device_id": str(device_id),
-            },
+            translation_placeholders={"device_id": device_id},
         )
 
-    runtime_data = entry.runtime_data
-    if not isinstance(runtime_data, BlancoUnitCoordinator):
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="invalid_runtime_data",
-            translation_placeholders={
-                "device_id": str(device_id),
-            },
-        )
-
-    return runtime_data
+    # runtime_data only exists while the entry is loaded
+    for entry in entries:
+        if entry.state is ConfigEntryState.LOADED:
+            coordinator: BlancoUnitCoordinator = entry.runtime_data
+            return coordinator
+    raise ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key="config_entry_not_loaded",
+        translation_placeholders={"device_id": device_id},
+    )

@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from bleak_retry_connector import BleakNotFoundError
 from homeassistant.components.bluetooth import (
     BluetoothChange,
     BluetoothServiceInfoBleak,
 )
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
     HomeAssistantError,
 )
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.blanco_unit_ha import (
     _find_device_by_scanning,
@@ -36,6 +41,9 @@ from custom_components.blanco_unit_ha.const import (
     RANDOM_MAC_PLACEHOLDER,
     SERVICE_UUID,
 )
+from custom_components.blanco_unit_ha.coordinator import BlancoUnitCoordinator
+
+from .conftest import setup_integration
 
 
 async def test_async_setup_success(hass: HomeAssistant) -> None:
@@ -897,3 +905,171 @@ async def test_async_unload_entry_random_mac_skips_rediscover(
         mock_coordinator.unload.assert_called_once()
         # Should NOT call rediscover for random MAC
         mock_rediscover.assert_not_called()
+
+
+# -------------------------------
+# Setup of a real config entry on a mocked Bluetooth layer
+# -------------------------------
+
+PACKAGE = "custom_components.blanco_unit_ha"
+UNIT_MAC = "AA:BB:CC:DD:EE:FF"
+
+
+@pytest.fixture
+def ble_layer(mock_blanco_unit_data):
+    """Run the real coordinator on a mocked client and Bluetooth stack."""
+    data = mock_blanco_unit_data
+    client = MagicMock()
+    client.is_connected = True
+    client.device_id = data.device_id
+    client.device_type = 1
+    client.get_system_info = AsyncMock(return_value=data.system_info)
+    client.get_settings = AsyncMock(return_value=data.settings)
+    client.get_status = AsyncMock(return_value=data.status)
+    client.get_device_identity = AsyncMock(return_value=data.identity)
+    client.get_wifi_info = AsyncMock(return_value=data.wifi_info)
+    client.disconnect = AsyncMock()
+
+    device = MagicMock()
+    device.address = UNIT_MAC
+    device.name = "Blanco Unit"
+
+    # one unsubscribe function per listener the integration registers
+    unsubscribes: list[MagicMock] = []
+
+    def _subscribe(*_args, **_kwargs) -> MagicMock:
+        unsubscribes.append(MagicMock())
+        return unsubscribes[-1]
+
+    with (
+        # conftest replaces the coordinator for the platform tests
+        patch(f"{PACKAGE}.BlancoUnitCoordinator", BlancoUnitCoordinator),
+        patch(
+            f"{PACKAGE}.coordinator.BlancoUnitBluetoothClient", return_value=client
+        ) as client_class,
+        patch(
+            f"{PACKAGE}.bluetooth.async_ble_device_from_address", return_value=device
+        ),
+        patch(f"{PACKAGE}.bluetooth.async_track_unavailable", side_effect=_subscribe),
+        patch(f"{PACKAGE}.bluetooth.async_register_callback", side_effect=_subscribe),
+        patch(f"{PACKAGE}.bluetooth.async_rediscover_address") as rediscover,
+    ):
+        yield SimpleNamespace(
+            client=client,
+            client_class=client_class,
+            unsubscribes=unsubscribes,
+            rediscover=rediscover,
+        )
+
+
+@pytest.fixture
+def unit_entry() -> MockConfigEntry:
+    """Return the config entry of a unit with a fixed MAC address."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="Test Blanco Unit",
+        unique_id=UNIT_MAC,
+        data={CONF_MAC: UNIT_MAC, CONF_PIN: "12345", CONF_DEV_ID: "test_device_id"},
+    )
+
+
+async def test_entry_setup_creates_device_and_entities(
+    hass: HomeAssistant, ble_layer: SimpleNamespace, unit_entry: MockConfigEntry
+) -> None:
+    """A loaded entry has its coordinator, its device and entities with a state."""
+    await setup_integration(hass, unit_entry)
+
+    assert unit_entry.state is ConfigEntryState.LOADED
+    assert isinstance(unit_entry.runtime_data, BlancoUnitCoordinator)
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), unit_entry.entry_id)
+    assert [device.identifiers for device in devices] == [{(DOMAIN, UNIT_MAC)}]
+    assert devices[0].name == "Test Blanco Unit"
+
+    registry = er.async_get(hass)
+    entities = er.async_entries_for_config_entry(registry, unit_entry.entry_id)
+    assert {entity.domain for entity in entities} == {
+        "binary_sensor",
+        "button",
+        "number",
+        "select",
+        "sensor",
+    }
+    assert all(hass.states.get(entity.entity_id) is not None for entity in entities)
+
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{UNIT_MAC}_filter_remaining"
+    )
+    assert entity_id is not None
+    assert hass.states.get(entity_id).state != STATE_UNAVAILABLE
+
+
+async def test_entry_unload_releases_the_coordinator(
+    hass: HomeAssistant, ble_layer: SimpleNamespace, unit_entry: MockConfigEntry
+) -> None:
+    """Unloading drops the Bluetooth listeners and closes the connection."""
+    await setup_integration(hass, unit_entry)
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{UNIT_MAC}_filter_remaining"
+    )
+
+    assert await hass.config_entries.async_unload(unit_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert unit_entry.state is ConfigEntryState.NOT_LOADED
+    assert len(ble_layer.unsubscribes) == 2
+    assert all(unsub.call_count == 1 for unsub in ble_layer.unsubscribes)
+    ble_layer.client.disconnect.assert_awaited_once()
+    ble_layer.rediscover.assert_called_once_with(hass, UNIT_MAC)
+    assert hass.states.get(entity_id).state == STATE_UNAVAILABLE
+
+
+async def test_entry_setup_retries_after_a_failed_first_refresh(
+    hass: HomeAssistant, ble_layer: SimpleNamespace, unit_entry: MockConfigEntry
+) -> None:
+    """A unit that does not answer leaves nothing behind for the retry."""
+    ble_layer.client.get_system_info.side_effect = BleakNotFoundError("gone")
+
+    await setup_integration(hass, unit_entry)
+
+    assert unit_entry.state is ConfigEntryState.SETUP_RETRY
+    # the coordinator of this attempt is released: the retry builds a new one
+    assert len(ble_layer.unsubscribes) == 2
+    assert all(unsub.call_count == 1 for unsub in ble_layer.unsubscribes)
+    ble_layer.client.disconnect.assert_awaited_once()
+    assert BLE_CALLBACK not in hass.data[DOMAIN][unit_entry.entry_id]
+    registry = er.async_get(hass)
+    assert er.async_entries_for_config_entry(registry, unit_entry.entry_id) == []
+
+    # cancel the pending retry
+    assert await hass.config_entries.async_unload(unit_entry.entry_id)
+
+
+async def test_entry_reload_does_not_register_listeners_twice(
+    hass: HomeAssistant, ble_layer: SimpleNamespace, unit_entry: MockConfigEntry
+) -> None:
+    """A reload replaces the coordinator together with its listeners."""
+    await setup_integration(hass, unit_entry)
+    registry = er.async_get(hass)
+    first_unsubscribes = list(ble_layer.unsubscribes)
+    first_coordinator = unit_entry.runtime_data
+    entities = {
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, unit_entry.entry_id)
+    }
+
+    assert await hass.config_entries.async_reload(unit_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert unit_entry.state is ConfigEntryState.LOADED
+    assert unit_entry.runtime_data is not first_coordinator
+    assert ble_layer.client_class.call_count == 2
+    # the listeners of the first coordinator are gone, the new ones are live
+    assert len(ble_layer.unsubscribes) == 4
+    assert all(unsub.call_count == 1 for unsub in first_unsubscribes)
+    assert all(unsub.call_count == 0 for unsub in ble_layer.unsubscribes[2:])
+    assert entities == {
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(registry, unit_entry.entry_id)
+    }

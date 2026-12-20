@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import probatio
 import pytest
 from homeassistant.config_entries import (
     SOURCE_BLUETOOTH,
@@ -18,11 +19,14 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.blanco_unit_ha.client import PinValidationResult
 from custom_components.blanco_unit_ha.const import (
+    CONF_DEV_ID,
     CONF_ERROR,
     CONF_MAC,
     CONF_NAME,
     CONF_PIN,
     DOMAIN,
+    RANDOM_MAC_PLACEHOLDER,
+    SERVICE_UUID,
 )
 
 MOCKED_CONF_MAC = "AA:BB:CC:DD:EE:FF"
@@ -148,7 +152,7 @@ async def test_user_flow_already_configured(hass: HomeAssistant) -> None:
 
 
 async def test_user_flow_invalid_mac(hass: HomeAssistant) -> None:
-    """Test user flow with invalid MAC address."""
+    """An address Bluetooth does not know ends in the device-not-found error."""
     flow_result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
@@ -159,7 +163,7 @@ async def test_user_flow_invalid_mac(hass: HomeAssistant) -> None:
     )
 
     assert configure_result["type"] is FlowResultType.FORM
-    assert configure_result["errors"][CONF_ERROR] == "invalid_mac_code"
+    assert configure_result["errors"][CONF_ERROR] == "error_device_not_found"
 
 
 async def test_user_flow_invalid_pin_format(hass: HomeAssistant) -> None:
@@ -273,6 +277,135 @@ async def test_bluetooth_discovery(
     assert flow_result["type"] is FlowResultType.FORM
     assert flow_result["step_id"] == "user"
 
+    flow = hass.config_entries.flow.async_get(flow_result["flow_id"])
+    assert flow["context"]["unique_id"] == MOCKED_CONF_MAC
+    assert flow["context"]["title_placeholders"] == {
+        "name": f"{MOCKED_CONF_NAME} ({MOCKED_CONF_MAC})"
+    }
+
+
+async def test_bluetooth_discovery_of_a_second_unit(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A configured unit does not hide the discovery of another one."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="11:22:33:44:55:66",
+        data={**MOCKED_CONFIG, CONF_MAC: "11:22:33:44:55:66"},
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.FORM
+    assert flow_result["step_id"] == "user"
+
+
+async def test_bluetooth_discovery_same_unit_twice(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A unit that is already offered is not offered a second time."""
+    await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_in_progress"
+
+
+async def test_bluetooth_discovery_already_configured_in_other_case(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """An entry taken over from the old domain may spell its address differently."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_MAC.lower(),
+        data=MOCKED_CONFIG,
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_configured"
+
+
+async def test_bluetooth_discovery_random_address_with_a_unit_set_up(
+    hass: HomeAssistant,
+    mock_discovery,
+) -> None:
+    """A changing address cannot tell a new unit from the one that is set up."""
+    mock_discovery.device.details = MagicMock(address_type="random")
+    MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=MOCKED_CONF_DEV_ID,
+        data={
+            **MOCKED_CONFIG,
+            CONF_MAC: RANDOM_MAC_PLACEHOLDER,
+            CONF_DEV_ID: MOCKED_CONF_DEV_ID,
+        },
+    ).add_to_hass(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+
+    assert flow_result["type"] is FlowResultType.ABORT
+    assert flow_result["reason"] == "already_configured"
+
+
+@patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
+@patch("custom_components.blanco_unit_ha.client.establish_connection")
+async def test_bluetooth_discovery_creates_the_entry(
+    mock_establish_connection: AsyncMock,
+    mock_validate_pin: AsyncMock,
+    hass: HomeAssistant,
+    mock_discovery,
+    mock_bleak_client,
+) -> None:
+    """The discovered unit is set up under the address the discovery used."""
+    mock_discovery.device = MagicMock(address=MOCKED_CONF_MAC, details={})
+    mock_discovery.device.name = MOCKED_CONF_NAME
+    mock_establish_connection.return_value = mock_bleak_client
+    mock_validate_pin.return_value = PinValidationResult(True, MOCKED_CONF_DEV_ID, 2)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_BLUETOOTH},
+        data=mock_discovery,
+    )
+    with patch("custom_components.blanco_unit_ha.async_setup_entry", return_value=True):
+        configure_result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"],
+            MOCKED_CONFIG,
+        )
+        await hass.async_block_till_done()
+
+    assert configure_result["type"] is FlowResultType.CREATE_ENTRY
+    assert configure_result["result"].unique_id == MOCKED_CONF_MAC
+    assert configure_result["data"][CONF_MAC] == MOCKED_CONF_MAC
+    assert (
+        mock_establish_connection.await_args.kwargs["device"] is mock_discovery.device
+    )
+
 
 async def test_bluetooth_discovery_already_configured(
     hass: HomeAssistant,
@@ -365,6 +498,13 @@ async def test_reauth_flow_asks_before_testing_a_pin(
     assert not flow_result["errors"]
     mock_validate_pin.assert_not_called()
 
+    # the rejected PIN is not shown again, and a new one is typed masked
+    schema = flow_result["data_schema"]
+    with pytest.raises(probatio.Invalid):
+        schema({})
+    assert schema({CONF_PIN: "54321"})[CONF_MAC] == MOCKED_CONF_MAC
+    assert schema.schema[CONF_PIN].config["type"] == "password"
+
 
 @patch("custom_components.blanco_unit_ha.config_flow.validate_pin")
 @patch("custom_components.blanco_unit_ha.client.establish_connection")
@@ -410,6 +550,117 @@ async def test_reauth_flow_wrong_device(
 
     assert configure_result["type"] is FlowResultType.ABORT
     assert configure_result["reason"] == "wrong_device"
+
+
+def _random_mac_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Add an entry of a unit that is found by its device ID, not by address."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=MOCKED_CONF_NAME,
+        unique_id=MOCKED_CONF_DEV_ID,
+        data={
+            **MOCKED_CONFIG,
+            CONF_MAC: RANDOM_MAC_PLACEHOLDER,
+            CONF_DEV_ID: MOCKED_CONF_DEV_ID,
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def _scanner_with_one_unit() -> MagicMock:
+    """Return a scanner that sees one device advertising the unit's service."""
+    device = MagicMock()
+    device.address = "5A:11:22:33:44:55"
+    device.name = "Blanco"
+    advertisement = MagicMock(service_uuids=[SERVICE_UUID], rssi=-50)
+    scanner = MagicMock()
+    scanner.discovered_devices_and_advertisement_data = {
+        device.address: (device, advertisement)
+    }
+    return scanner
+
+
+RANDOM_MAC_INPUT = {**MOCKED_CONFIG, CONF_MAC: RANDOM_MAC_PLACEHOLDER}
+
+
+@pytest.mark.parametrize("source", [SOURCE_REAUTH, SOURCE_RECONFIGURE])
+async def test_random_mac_entry_is_found_by_scanning(
+    hass: HomeAssistant, mock_bleak_client, source: str
+) -> None:
+    """Reauth and reconfigure find a random MAC unit the way its setup does."""
+    entry = _random_mac_entry(hass)
+
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": source, "entry_id": entry.entry_id}
+    )
+    assert flow_result["type"] is FlowResultType.FORM
+
+    with (
+        patch(
+            "custom_components.blanco_unit_ha.bluetooth.async_get_scanner",
+            return_value=_scanner_with_one_unit(),
+        ),
+        patch(
+            "custom_components.blanco_unit_ha.client.establish_connection",
+            return_value=mock_bleak_client,
+        ),
+        patch(
+            "custom_components.blanco_unit_ha.validate_pin",
+            return_value=PinValidationResult(True, MOCKED_CONF_DEV_ID, 2),
+        ) as mock_validate_pin,
+        patch(
+            "custom_components.blanco_unit_ha.config_flow.bluetooth.async_ble_device_from_address"
+        ) as mock_device_from_address,
+        patch("custom_components.blanco_unit_ha.async_setup_entry", return_value=True),
+    ):
+        configure_result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"],
+            {**RANDOM_MAC_INPUT, CONF_PIN: "54321"},
+        )
+        await hass.async_block_till_done()
+
+    assert configure_result["type"] is FlowResultType.ABORT
+    assert configure_result["reason"] == f"{source}_successful"
+    # the placeholder is no address to look up
+    mock_device_from_address.assert_not_called()
+    assert mock_validate_pin.await_args.args[1] == "54321"
+    assert entry.unique_id == MOCKED_CONF_DEV_ID
+    assert entry.data[CONF_MAC] == RANDOM_MAC_PLACEHOLDER
+    assert entry.data[CONF_DEV_ID] == MOCKED_CONF_DEV_ID
+    assert entry.data[CONF_PIN] == "54321"
+
+
+@pytest.mark.parametrize(
+    ("scan", "expected"),
+    [
+        ((None, False), "error_device_not_found"),
+        ((None, True), "error_invalid_authentication"),
+    ],
+)
+async def test_random_mac_reauth_reports_why_the_unit_was_not_found(
+    hass: HomeAssistant, scan: tuple, expected: str
+) -> None:
+    """The setup exceptions of the scan do not leak into the flow."""
+    from custom_components.blanco_unit_ha import UnitScanResult
+
+    entry = _random_mac_entry(hass)
+    flow_result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_REAUTH, "entry_id": entry.entry_id}
+    )
+
+    with patch(
+        "custom_components.blanco_unit_ha.config_flow.async_scan_for_unit",
+        return_value=UnitScanResult(*scan),
+    ):
+        configure_result = await hass.config_entries.flow.async_configure(
+            flow_result["flow_id"], RANDOM_MAC_INPUT
+        )
+
+    assert configure_result["type"] is FlowResultType.FORM
+    assert configure_result["step_id"] == "reauth_confirm"
+    assert configure_result["errors"] == {CONF_ERROR: expected}
+    assert entry.data[CONF_PIN] == MOCKED_CONF_PIN
 
 
 # -------------------------------
@@ -579,7 +830,7 @@ async def test_prefilled_form_with_data(hass: HomeAssistant) -> None:
     flow = BlancoUnitConfigFlow()
     flow.hass = hass
 
-    schema = flow.prefilledForm(data=MOCKED_CONFIG)
+    schema = flow._prefilled_form(data=MOCKED_CONFIG)
 
     # Validate schema creates proper defaults
     validated = schema({CONF_PIN: MOCKED_CONF_PIN})
@@ -599,7 +850,7 @@ async def test_prefilled_form_with_discovery_info(
     flow.hass = hass
     flow._discovery_info = mock_discovery
 
-    schema = flow.prefilledForm()
+    schema = flow._prefilled_form()
 
     # Validate schema uses discovery info
     validated = schema({CONF_PIN: MOCKED_CONF_PIN})
@@ -614,7 +865,7 @@ async def test_prefilled_form_without_data(hass: HomeAssistant) -> None:
     flow = BlancoUnitConfigFlow()
     flow.hass = hass
 
-    schema = flow.prefilledForm()
+    schema = flow._prefilled_form()
 
     # Schema should accept full input
     validated = schema(MOCKED_CONFIG)
@@ -634,7 +885,7 @@ async def test_prefilled_form_mac_not_editable(
     flow.hass = hass
     flow._discovery_info = mock_discovery
 
-    schema = flow.prefilledForm()
+    schema = flow._prefilled_form()
 
     # Check that MAC field is read-only
     mac_field = schema.schema[CONF_MAC]
@@ -649,7 +900,7 @@ async def test_prefilled_form_name_not_editable(hass: HomeAssistant) -> None:
     flow = BlancoUnitConfigFlow()
     flow.hass = hass
 
-    schema = flow.prefilledForm(data=MOCKED_CONFIG, name_editable=False)
+    schema = flow._prefilled_form(data=MOCKED_CONFIG, name_editable=False)
 
     # Check that name field is read-only
     name_field = schema.schema[CONF_NAME]
@@ -696,3 +947,42 @@ async def test_validate_input_names_the_connection_problem(
         result = await flow.validate_input(MOCKED_CONFIG)
 
     assert result.errors == {CONF_ERROR: expected}
+
+
+@patch(
+    "custom_components.blanco_unit_ha.config_flow.bluetooth.async_ble_device_from_address"
+)
+async def test_validate_input_unreadable_response_is_a_connection_error(
+    mock_device_from_address: AsyncMock,
+    hass: HomeAssistant,
+    mock_bluetooth_device,
+) -> None:
+    """A response that cannot be parsed is no problem of the PIN format."""
+    from custom_components.blanco_unit_ha.config_flow import BlancoUnitConfigFlow
+
+    mock_device_from_address.return_value = mock_bluetooth_device
+    flow = BlancoUnitConfigFlow()
+    flow.hass = hass
+
+    with patch(
+        "custom_components.blanco_unit_ha.config_flow.establish_validated_connection",
+        side_effect=ValueError("Invalid chunk stream"),
+    ):
+        result = await flow.validate_input(MOCKED_CONFIG)
+
+    assert result.errors == {CONF_ERROR: "error_connection"}
+    assert result.description_placeholders == {
+        "error": "ValueError: Invalid chunk stream"
+    }
+
+
+async def test_prefilled_form_masks_the_pin(hass: HomeAssistant) -> None:
+    """The PIN is entered in a password field."""
+    from custom_components.blanco_unit_ha.config_flow import BlancoUnitConfigFlow
+
+    flow = BlancoUnitConfigFlow()
+    flow.hass = hass
+
+    schema = flow._prefilled_form(data=MOCKED_CONFIG)
+
+    assert schema.schema[CONF_PIN].config["type"] == "password"

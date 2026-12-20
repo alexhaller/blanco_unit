@@ -38,7 +38,7 @@
     'supported_features': 0,
     'translation_key': 'calibration_soda',
     'unique_id': 'AA:BB:CC:DD:EE:FF_calibration_soda',
-    'unit_of_measurement': 'mL',
+    'unit_of_measurement': <UnitOfVolume.MILLILITERS: 'mL'>,
   })
 # ---
 # name: test_all_entities[number.test_blanco_unit_soda_water_calibration-state]
@@ -50,7 +50,7 @@
       <NumberEntityCapabilityAttribute.MIN: 'min'>: 1,
       <NumberEntityCapabilityAttribute.MODE: 'mode'>: <NumberMode.BOX: 'box'>,
       <NumberEntityCapabilityAttribute.STEP: 'step'>: 1,
-      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: 'mL',
+      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfVolume.MILLILITERS: 'mL'>,
     }),
     'context': <ANY>,
     'entity_id': 'number.test_blanco_unit_soda_water_calibration',
@@ -99,7 +99,7 @@
     'supported_features': 0,
     'translation_key': 'calibration_still',
     'unique_id': 'AA:BB:CC:DD:EE:FF_calibration_still',
-    'unit_of_measurement': 'mL',
+    'unit_of_measurement': <UnitOfVolume.MILLILITERS: 'mL'>,
   })
 # ---
 # name: test_all_entities[number.test_blanco_unit_still_water_calibration-state]
@@ -111,7 +111,7 @@
       <NumberEntityCapabilityAttribute.MIN: 'min'>: 1,
       <NumberEntityCapabilityAttribute.MODE: 'mode'>: <NumberMode.BOX: 'box'>,
       <NumberEntityCapabilityAttribute.STEP: 'step'>: 1,
-      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: 'mL',
+      <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfVolume.MILLILITERS: 'mL'>,
     }),
     'context': <ANY>,
     'entity_id': 'number.test_blanco_unit_still_water_calibration',

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from bleak.backends.device import BLEDevice
@@ -155,18 +156,26 @@ def _is_random_mac(config_entry: BlancoUnitConfigEntry) -> bool:
     return config_entry.data.get(CONF_MAC) == RANDOM_MAC_PLACEHOLDER
 
 
-async def _find_device_by_scanning(
+@dataclass(frozen=True)
+class UnitScanResult:
+    """Outcome of looking for a unit among the devices that advertise the service.
+
+    device is None if no reachable unit accepted the PIN and has the expected
+    device ID; pin_rejected then tells whether a unit rejected the PIN.
+    """
+
+    device: BLEDevice | None
+    pin_rejected: bool = False
+
+
+async def async_scan_for_unit(
     hass: HomeAssistant, pin: str, expected_dev_id: str
-) -> BLEDevice:
-    """Find a BLE device by active scanning for SERVICE_UUID and matching PIN + dev_id.
+) -> UnitScanResult:
+    """Find a unit by its device ID, for units whose MAC address changes.
 
-    Uses the shared HA BLE scanner to actively scan for devices that advertise
-    the Blanco Unit service UUID, sorts them by RSSI (closest first),
-    and tries to connect and validate each one.
-
-    Raises:
-        ConfigEntryNotReady: No devices with the correct UUID were found.
-        ConfigEntryAuthFailed: Devices were found but none matched PIN + dev_id.
+    Uses the shared HA BLE scanner to look for devices that advertise the
+    Blanco Unit service UUID, sorts them by RSSI (closest first), and connects
+    to each one to compare its device ID.
     """
     scanner = bluetooth.async_get_scanner(hass)
     discovered = scanner.discovered_devices_and_advertisement_data
@@ -183,12 +192,6 @@ async def _find_device_by_scanning(
         len(candidates),
         SERVICE_UUID,
     )
-
-    if not candidates:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN,
-            translation_key="error_device_not_found",
-        )
 
     had_auth_failure = False
 
@@ -211,7 +214,7 @@ async def _find_device_by_scanning(
                     device.address,
                     result.dev_id,
                 )
-                return device
+                return UnitScanResult(device)
 
             _LOGGER.debug(
                 "Random MAC scan: dev_id mismatch on %s (got %s, expected %s)",
@@ -229,8 +232,23 @@ async def _find_device_by_scanning(
             if client is not None and client.is_connected:
                 await client.disconnect()
 
-    # Tried all candidates, none matched
-    if had_auth_failure:
+    return UnitScanResult(None, pin_rejected=had_auth_failure)
+
+
+async def _find_device_by_scanning(
+    hass: HomeAssistant, pin: str, expected_dev_id: str
+) -> BLEDevice:
+    """Find the unit of a random MAC entry for its setup.
+
+    Raises:
+        ConfigEntryNotReady: No devices with the correct UUID were found.
+        ConfigEntryAuthFailed: Devices were found but none matched PIN + dev_id.
+    """
+    result = await async_scan_for_unit(hass, pin, expected_dev_id)
+    if result.device is not None:
+        return result.device
+
+    if result.pin_rejected:
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN,
             translation_key="error_invalid_authentication",

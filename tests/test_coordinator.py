@@ -803,8 +803,13 @@ async def test_coordinator_call_auth_error(
         async def failing_func():
             raise BlancoUnitAuthenticationError("Auth failed")
 
-        with pytest.raises(ConfigEntryAuthFailed):
+        with pytest.raises(HomeAssistantError) as exc_info:
             await coordinator._call(failing_func)
+
+        # ConfigEntryAuthFailed would not start reauth outside of a poll
+        assert not isinstance(exc_info.value, ConfigEntryAuthFailed)
+        assert exc_info.value.translation_key == "error_invalid_authentication"
+        mock_config_entry.async_start_reauth.assert_called_once_with(hass)
 
 
 async def test_coordinator_call_connection_error(
@@ -838,8 +843,13 @@ async def test_coordinator_call_connection_error(
         async def failing_func():
             raise BleakConnectionError("Error")
 
-        with pytest.raises(ServiceValidationError):
+        with pytest.raises(HomeAssistantError) as exc_info:
             await coordinator._call(failing_func)
+
+        # the unit failed, the user's input was not invalid
+        assert not isinstance(exc_info.value, ServiceValidationError)
+        assert exc_info.value.translation_key == "error_device_not_found"
+        assert coordinator.data.available is False
 
 
 async def test_coordinator_call_not_found_error(
@@ -873,8 +883,13 @@ async def test_coordinator_call_not_found_error(
         async def failing_func():
             raise BleakNotFoundError("Error")
 
-        with pytest.raises(ServiceValidationError):
+        with pytest.raises(HomeAssistantError) as exc_info:
             await coordinator._call(failing_func)
+
+        # the unit failed, the user's input was not invalid
+        assert not isinstance(exc_info.value, ServiceValidationError)
+        assert exc_info.value.translation_key == "error_device_not_found"
+        assert coordinator.data.available is False
 
 
 async def test_coordinator_call_generic_error(
@@ -908,8 +923,13 @@ async def test_coordinator_call_generic_error(
         async def failing_func():
             raise ValueError("Error")
 
-        with pytest.raises(ServiceValidationError):
+        with pytest.raises(HomeAssistantError) as exc_info:
             await coordinator._call(failing_func)
+
+        # the unit failed, the user's input was not invalid
+        assert not isinstance(exc_info.value, ServiceValidationError)
+        assert exc_info.value.translation_key == "error_unknown"
+        assert coordinator.data.available is False
 
 
 async def test_coordinator_set_unavailable_with_no_data(
@@ -1166,3 +1186,117 @@ async def test_coordinator_change_pin_rejected(
 
         assert exc_info.value.translation_key == "pin_change_rejected"
         mock_client.disconnect.assert_not_called()
+
+
+PATCH_CLIENT = "custom_components.blanco_unit_ha.coordinator.BlancoUnitBluetoothClient"
+PATCH_BLUETOOTH = "custom_components.blanco_unit_ha.coordinator.bluetooth"
+
+
+@pytest.fixture
+def coordinator(hass: HomeAssistant, mock_device, mock_config_entry, mock_client):
+    """Create a coordinator on the mocked client that already has data."""
+    with (
+        patch(PATCH_CLIENT, return_value=mock_client),
+        patch(f"{PATCH_BLUETOOTH}.async_track_unavailable"),
+        patch(f"{PATCH_BLUETOOTH}.async_register_callback"),
+        patch(f"{PATCH_BLUETOOTH}.async_rediscover_address"),
+    ):
+        coordinator = BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
+        coordinator.data = BlancoUnitData(
+            connected=True, available=True, device_id="test_device_id"
+        )
+        yield coordinator
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [
+        ("dispense_water", (500, 2)),
+        ("connect_wifi", ("TestSSID", "password123")),
+        ("disconnect_wifi", ()),
+        ("allow_cloud_services", ("test_id",)),
+        ("factory_reset", ()),
+        ("set_calibration_still", (7,)),
+        ("set_calibration_soda", (8,)),
+    ],
+)
+async def test_coordinator_command_rejected(
+    coordinator: BlancoUnitCoordinator, mock_client, method: str, args: tuple
+) -> None:
+    """A command the unit does not acknowledge is an error, not a success."""
+    setattr(mock_client, method, AsyncMock(return_value=False))
+
+    with (
+        patch.object(coordinator, "async_request_refresh") as mock_refresh,
+        pytest.raises(HomeAssistantError) as exc_info,
+    ):
+        await getattr(coordinator, method)(*args)
+
+    assert exc_info.value.translation_key == "command_rejected"
+    assert not isinstance(exc_info.value, ServiceValidationError)
+    getattr(mock_client, method).assert_awaited_once_with(*args)
+    mock_refresh.assert_not_called()
+
+
+async def test_coordinator_setting_rejected_although_the_value_matches(
+    coordinator: BlancoUnitCoordinator, mock_client
+) -> None:
+    """The settings are read back even when the unit rejects the write."""
+    mock_client.set_water_hardness = AsyncMock(return_value=False)
+
+    with pytest.raises(HomeAssistantError) as exc_info:
+        await coordinator.set_water_hardness(5)
+
+    assert exc_info.value.translation_key == "command_rejected"
+    assert coordinator.data.settings is mock_client.get_settings.return_value
+
+
+async def test_coordinator_set_heating_temperature_verification_failed(
+    coordinator: BlancoUnitCoordinator, mock_client
+) -> None:
+    """A heating temperature the unit did not save names both values."""
+    mock_client.set_heating_temperature = AsyncMock(return_value=True)
+
+    with pytest.raises(ServiceValidationError) as exc_info:
+        await coordinator.set_heating_temperature(95)
+
+    assert exc_info.value.translation_key == "not_saved_heating_temperature"
+    assert exc_info.value.translation_placeholders == {"expected": "95", "actual": "0"}
+    mock_client.set_heating_temperature.assert_awaited_once_with(95)
+
+
+async def test_coordinator_refresh_is_awaited_after_dispensing(
+    coordinator: BlancoUnitCoordinator, mock_client
+) -> None:
+    """The new state is there when the service call returns."""
+    mock_client.dispense_water = AsyncMock(return_value=True)
+
+    with patch.object(coordinator, "async_request_refresh") as mock_refresh:
+        await coordinator.dispense_water(500, 2)
+
+    mock_refresh.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("error", "translation_key", "available"),
+    [
+        (BleakConnectionError("Error"), "error_device_not_found", True),
+        (BleakNotFoundError("Error"), "error_device_not_found", False),
+        (ValueError("Error"), "error_unknown", False),
+    ],
+)
+async def test_coordinator_failed_poll_translation(
+    coordinator: BlancoUnitCoordinator,
+    mock_client,
+    error: Exception,
+    translation_key: str,
+    available: bool,
+) -> None:
+    """A failed poll names its cause; a refused connection keeps the flag."""
+    mock_client.get_system_info = AsyncMock(side_effect=error)
+
+    with pytest.raises(UpdateFailed) as exc_info:
+        await coordinator._async_update_data()
+
+    assert exc_info.value.translation_key == translation_key
+    assert coordinator.data.available is available

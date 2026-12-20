@@ -23,14 +23,14 @@ from bleak.backends.device import BLEDevice
 sys.path.insert(0, "custom_components")
 
 # Load const module
-const_path = os.path.join("custom_components", "blanco_unit", "const.py")
+const_path = os.path.join("custom_components", "blanco_unit_ha", "const.py")
 const_spec = importlib.util.spec_from_file_location("blanco_unit.const", const_path)
 const_module = importlib.util.module_from_spec(const_spec)
 sys.modules["blanco_unit.const"] = const_module
 const_spec.loader.exec_module(const_module)
 
 # Load data module
-data_path = os.path.join("custom_components", "blanco_unit", "data.py")
+data_path = os.path.join("custom_components", "blanco_unit_ha", "data.py")
 data_spec = importlib.util.spec_from_file_location("blanco_unit.data", data_path)
 data_module = importlib.util.module_from_spec(data_spec)
 sys.modules["blanco_unit.data"] = data_module
@@ -40,16 +40,16 @@ data_spec.loader.exec_module(data_module)
 
 
 blanco_unit_package = types.ModuleType("blanco_unit")
-blanco_unit_package.__path__ = [os.path.join("custom_components", "blanco_unit")]
+blanco_unit_package.__path__ = [os.path.join("custom_components", "blanco_unit_ha")]
 blanco_unit_package.__package__ = "blanco_unit"
 sys.modules["blanco_unit"] = blanco_unit_package
 
 # Load client module with package context
-client_path = os.path.join("custom_components", "blanco_unit", "client.py")
+client_path = os.path.join("custom_components", "blanco_unit_ha", "client.py")
 client_spec = importlib.util.spec_from_file_location(
     "blanco_unit.client",
     client_path,
-    submodule_search_locations=[os.path.join("custom_components", "blanco_unit")],
+    submodule_search_locations=[os.path.join("custom_components", "blanco_unit_ha")],
 )
 client_module = importlib.util.module_from_spec(client_spec)
 client_module.__package__ = "blanco_unit"

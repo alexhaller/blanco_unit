@@ -38,8 +38,12 @@ class BlancoUnitBaseEntity(CoordinatorEntity[BlancoUnitCoordinator]):
 
     @property
     def available(self) -> bool:
-        """Set availability of the entities only when the BLE device is available."""
-        return self.coordinator.data is not None and self.coordinator.data.available
+        """Return whether the last poll worked and the unit is still seen.
+
+        The unit also turns unavailable between polls: when Bluetooth stops
+        seeing it and when a command fails.
+        """
+        return super().available and self.coordinator.data.available
 
     @callback
     def _handle_coordinator_update(self) -> None:
