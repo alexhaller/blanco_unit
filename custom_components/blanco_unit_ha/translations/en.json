@@ -295,7 +295,7 @@
         },
         "amount_ml": {
           "name": "Amount",
-          "description": "Amount of water to dispense in milliliters (100-1500ml, in increments of 100ml)."
+          "description": "Amount of water to dispense in milliliters (50-1500 ml)."
         },
         "co2_intensity": {
           "name": "Carbonation Level",
@@ -318,6 +318,20 @@
         "update_config": {
           "name": "Update Configuration",
           "description": "When enabled, the integration configuration will be updated with the new PIN and the device will reconnect automatically. When disabled, you will need to manually reconfigure the integration with the new PIN."
+        }
+      }
+    },
+    "scan_protocol_parameters": {
+      "name": "Scan Protocol Parameters",
+      "description": "Test protocol parameters by sending a custom BLE command. The response is returned and logged at debug level.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The Blanco Unit device to test."
+        },
+        "data": {
+          "name": "Data",
+          "description": "Object with evt_type (required), ctrl (optional) and pars (optional)."
         }
       }
     },
