@@ -137,36 +137,15 @@
       },
       "calibration_soda": {
         "name": "Soda Water Calibration"
+      },
+      "temperature": {
+        "name": "Cooling Temperature"
+      },
+      "heating_temperature": {
+        "name": "Heating Temperature"
       }
     },
     "select": {
-      "temperature": {
-        "name": "Cooling Temperature",
-        "state": {
-          "4": "4°C (coldest)",
-          "5": "5°C",
-          "6": "6°C",
-          "7": "7°C (recommended)",
-          "8": "8°C",
-          "9": "9°C",
-          "10": "10°C (warmest)"
-        }
-      },
-      "heating_temperature": {
-        "name": "Heating Temperature",
-        "state": {
-          "60": "60°C",
-          "65": "65°C",
-          "70": "70°C",
-          "75": "75°C",
-          "80": "80°C",
-          "85": "85°C",
-          "90": "90°C",
-          "95": "95°C",
-          "99": "99°C (recommended)",
-          "100": "100°C (boiling)"
-        }
-      },
       "water_hardness": {
         "name": "Water Hardness Level",
         "state": {
@@ -281,6 +260,19 @@
       },
       "subnet": {
         "name": "Subnet Mask"
+      }
+    }
+  },
+  "issues": {
+    "temperature_selects_replaced": {
+      "title": "Temperatures of {name} are number entities now",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Temperatures of {name} are number entities now",
+            "description": "The cooling and heating temperature of {name} were select entities. They are number entities now, with the same range, unit, name and area:\n\n{entities}\n\nThe history of the select entities stays under their old entity IDs and does not carry over. Automations, scripts, scenes and dashboards that use these select entities, or the `select.select_option` action on them, must be changed to the number entities and the `number.set_value` action. Submit to close this message once you have done so."
+          }
+        }
       }
     }
   },

@@ -83,10 +83,7 @@ rules:
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
-  repair-issues:
-    status: exempt
-    comment: |
-      No known issues that require repair flows at this time.
+  repair-issues: done
   stale-devices:
     status: exempt
     comment: |

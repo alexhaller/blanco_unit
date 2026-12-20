@@ -19,8 +19,10 @@ from homeassistant.exceptions import (
     ConfigEntryNotReady,
     HomeAssistantError,
 )
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.blanco_unit_ha import (
@@ -1073,3 +1075,60 @@ async def test_entry_reload_does_not_register_listeners_twice(
         entity.entity_id
         for entity in er.async_entries_for_config_entry(registry, unit_entry.entry_id)
     }
+
+
+async def test_setup_replaces_the_temperature_select_by_a_working_number(
+    hass: HomeAssistant, ble_layer: SimpleNamespace, unit_entry: MockConfigEntry
+) -> None:
+    """A unit set up with v3.1 keeps its device; its select becomes a number."""
+    unit_entry.add_to_hass(hass)
+    area = ar.async_get(hass).async_create("Kitchen")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=unit_entry.entry_id,
+        identifiers={(DOMAIN, UNIT_MAC)},
+        name="Test Blanco Unit",
+    )
+    dr.async_get(hass).async_update_device(
+        device.id, area_id=area.id, name_by_user="Water tap"
+    )
+    er.async_get(hass).async_get_or_create(
+        "select",
+        DOMAIN,
+        f"{UNIT_MAC}_temperature",
+        config_entry=unit_entry,
+        device_id=device.id,
+        suggested_object_id="water_tap_cooling_temperature",
+    )
+    ble_layer.client.set_temperature = AsyncMock(return_value=True)
+
+    await setup_integration(hass, unit_entry)
+
+    assert unit_entry.state is ConfigEntryState.LOADED
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), unit_entry.entry_id)
+    assert [(d.id, d.area_id, d.name_by_user) for d in devices] == [
+        (device.id, area.id, "Water tap")
+    ]
+    assert hass.states.get("select.water_tap_cooling_temperature") is None
+    state = hass.states.get("number.water_tap_cooling_temperature")
+    assert state is not None
+    assert state.state == "7"
+    assert state.attributes["min"] == 4
+    assert state.attributes["max"] == 10
+    assert state.attributes["step"] == 1
+    assert state.attributes["unit_of_measurement"] == "°C"
+    assert (
+        er.async_get(hass).async_get("number.water_tap_cooling_temperature").device_id
+        == device.id
+    )
+    assert ir.async_get(hass).async_get_issue(
+        DOMAIN, f"temperature_selects_replaced_{unit_entry.entry_id}"
+    )
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.water_tap_cooling_temperature", "value": 7},
+        blocking=True,
+    )
+
+    ble_layer.client.set_temperature.assert_awaited_once_with(7)

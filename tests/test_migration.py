@@ -1,4 +1,4 @@
-"""Taking over entries left under the pre-v3 domain blanco_unit."""
+"""Taking over entries of the pre-v3 domain blanco_unit, and later migrations."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -18,6 +20,7 @@ from custom_components.blanco_unit_ha import (
     _async_adopt_legacy_entry,
     _async_migrate_device_identifier,
     _async_migrate_unique_ids,
+    _async_replace_temperature_selects,
 )
 from custom_components.blanco_unit_ha.const import (
     CONF_DEV_ID,
@@ -374,6 +377,216 @@ async def test_device_of_an_old_entry_gets_the_device_id_after_taking_it_over(
     migrated = dr.async_get(hass).async_get(device.id)
     assert migrated.config_entry_id == entry.entry_id
     assert migrated.identifiers == {(DOMAIN, DEV_ID)}
+
+
+# -------------------------------
+# Temperature selects from before v3.2
+# -------------------------------
+
+ISSUE_ID = "temperature_selects_replaced"
+
+
+def _temperature_select(
+    hass: HomeAssistant, entry: MockConfigEntry, key: str, object_id: str, **kwargs
+) -> er.RegistryEntry:
+    """Register a temperature select the way v3.1 left it behind."""
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, MAC)}, name="Kitchen"
+    )
+    registry = er.async_get(hass)
+    select = registry.async_get_or_create(
+        "select",
+        DOMAIN,
+        f"{MAC}_{key}",
+        config_entry=entry,
+        device_id=device.id,
+        suggested_object_id=object_id,
+        **kwargs,
+    )
+    return select
+
+
+def _unit_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, title="Kitchen", unique_id=MAC, data=DATA)
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_temperature_selects_become_numbers_with_the_same_object_id(
+    hass: HomeAssistant,
+) -> None:
+    entry = _unit_entry(hass)
+    cooling = _temperature_select(
+        hass, entry, "temperature", "kitchen_cooling_temperature"
+    )
+    _temperature_select(hass, entry, "heating_temperature", "my_boiler")
+    registry = er.async_get(hass)
+
+    _async_replace_temperature_selects(hass, entry)
+
+    assert registry.async_get("select.kitchen_cooling_temperature") is None
+    assert registry.async_get("select.my_boiler") is None
+    number = registry.async_get("number.kitchen_cooling_temperature")
+    assert number is not None
+    assert number.unique_id == f"{MAC}_temperature"
+    assert number.platform == DOMAIN
+    assert number.config_entry_id == entry.entry_id
+    assert number.device_id == cooling.device_id
+    heating = registry.async_get("number.my_boiler")
+    assert heating is not None
+    assert heating.unique_id == f"{MAC}_heating_temperature"
+
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, f"{ISSUE_ID}_{entry.entry_id}")
+    assert issue is not None
+    assert issue.is_fixable is True
+    assert issue.is_persistent is True
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert issue.config_entry_id == entry.entry_id
+    assert issue.translation_key == ISSUE_ID
+    assert issue.translation_placeholders == {
+        "name": "Kitchen",
+        "entities": (
+            "- `select.kitchen_cooling_temperature` → "
+            "`number.kitchen_cooling_temperature`\n"
+            "- `select.my_boiler` → `number.my_boiler`"
+        ),
+    }
+
+
+async def test_temperature_number_keeps_what_the_user_set_on_the_select(
+    hass: HomeAssistant,
+) -> None:
+    entry = _unit_entry(hass)
+    _temperature_select(
+        hass,
+        entry,
+        "temperature",
+        "kitchen_cooling_temperature",
+        disabled_by=er.RegistryEntryDisabler.USER,
+        hidden_by=er.RegistryEntryHider.USER,
+    )
+    area = ar.async_get(hass).async_create("Kitchen")
+    label = lr.async_get(hass).async_create("Water")
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        "select.kitchen_cooling_temperature",
+        area_id=area.id,
+        icon="mdi:snowflake",
+        labels={label.label_id},
+        name="Fridge water",
+    )
+
+    _async_replace_temperature_selects(hass, entry)
+
+    number = registry.async_get("number.kitchen_cooling_temperature")
+    assert number.area_id == area.id
+    assert number.icon == "mdi:snowflake"
+    assert number.labels == {label.label_id}
+    assert number.name == "Fridge water"
+    assert number.disabled_by is er.RegistryEntryDisabler.USER
+    assert number.hidden_by is er.RegistryEntryHider.USER
+
+
+async def test_temperature_select_replacement_runs_once(hass: HomeAssistant) -> None:
+    entry = _unit_entry(hass)
+    _temperature_select(hass, entry, "temperature", "kitchen_cooling_temperature")
+    issues = ir.async_get(hass)
+
+    _async_replace_temperature_selects(hass, entry)
+    issues.async_delete(DOMAIN, f"{ISSUE_ID}_{entry.entry_id}")
+    _async_replace_temperature_selects(hass, entry)
+
+    assert issues.async_get_issue(DOMAIN, f"{ISSUE_ID}_{entry.entry_id}") is None
+    assert [
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+    ] == ["number.kitchen_cooling_temperature"]
+
+
+async def test_nothing_to_replace_raises_no_issue(hass: HomeAssistant) -> None:
+    """A unit set up with v3.2 never had temperature selects."""
+    entry = _unit_entry(hass)
+    er.async_get(hass).async_get_or_create(
+        "select", DOMAIN, f"{MAC}_water_hardness", config_entry=entry
+    )
+
+    _async_replace_temperature_selects(hass, entry)
+
+    assert (
+        ir.async_get(hass).async_get_issue(DOMAIN, f"{ISSUE_ID}_{entry.entry_id}")
+        is None
+    )
+    assert er.async_get(hass).async_get_entity_id(
+        "select", DOMAIN, f"{MAC}_water_hardness"
+    )
+
+
+async def test_temperature_select_of_another_unit_stays(hass: HomeAssistant) -> None:
+    entry = _unit_entry(hass)
+    other = MockConfigEntry(domain=DOMAIN, unique_id="11:22:33:44:55:66", data=DATA)
+    other.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "select", DOMAIN, "11:22:33:44:55:66_temperature", config_entry=other
+    )
+
+    _async_replace_temperature_selects(hass, entry)
+
+    assert er.async_get(hass).async_get_entity_id(
+        "select", DOMAIN, "11:22:33:44:55:66_temperature"
+    )
+
+
+async def test_number_left_by_an_earlier_test_install_is_reused(
+    hass: HomeAssistant,
+) -> None:
+    """After going back to v3.1 the select returns; the number entry was kept."""
+    entry = _unit_entry(hass)
+    registry = er.async_get(hass)
+    kept = registry.async_get_or_create(
+        "number",
+        DOMAIN,
+        f"{MAC}_temperature",
+        config_entry=entry,
+        suggested_object_id="kitchen_cooling_temperature",
+    )
+    _temperature_select(hass, entry, "temperature", "kitchen_cooling_temperature")
+
+    _async_replace_temperature_selects(hass, entry)
+
+    number = registry.async_get("number.kitchen_cooling_temperature")
+    assert number.id == kept.id
+    assert registry.async_get("select.kitchen_cooling_temperature") is None
+
+
+async def test_temperature_selects_of_an_old_entry_are_replaced_too(
+    hass: HomeAssistant,
+) -> None:
+    """v2 had the selects with unique IDs without the unit's prefix."""
+    legacy = _legacy_install(hass)
+    er.async_get(hass).async_get_or_create(
+        "select",
+        LEGACY_DOMAIN,
+        "temperature",
+        config_entry=legacy,
+        suggested_object_id="kitchen_cooling_temperature",
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Kitchen",
+        unique_id=MAC,
+        data={**DATA, CONF_LEGACY_ENTRY_ID: legacy.entry_id},
+    )
+    entry.add_to_hass(hass)
+
+    await _async_adopt_legacy_entry(hass, entry)
+    await _async_migrate_unique_ids(hass, entry)
+    _async_replace_temperature_selects(hass, entry)
+
+    number = er.async_get(hass).async_get("number.kitchen_cooling_temperature")
+    assert number is not None
+    assert number.unique_id == f"{MAC}_temperature"
 
 
 # -------------------------------
