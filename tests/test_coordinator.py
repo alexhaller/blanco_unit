@@ -1113,7 +1113,7 @@ async def test_random_mac_listens_for_the_advertised_service(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ) as mock_register_callback,
     ):
-        BlancoUnitCoordinator(hass, mock_config_entry, mock_device, MagicMock())
+        BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
     matcher = mock_register_callback.call_args.args[2]
     assert matcher["service_uuid"] == SERVICE_UUID
@@ -1136,7 +1136,7 @@ async def test_pin_is_padded_to_five_digits(
             "custom_components.blanco_unit_ha.coordinator.bluetooth.async_register_callback"
         ),
     ):
-        BlancoUnitCoordinator(hass, mock_config_entry, mock_device, MagicMock())
+        BlancoUnitCoordinator(hass, mock_config_entry, mock_device)
 
     assert mock_client_class.call_args.kwargs["pin"] == expected
 
