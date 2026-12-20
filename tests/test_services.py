@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import probatio
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 
@@ -39,6 +40,18 @@ from custom_components.blanco_unit_ha.services import (
     _get_coordinator,
     async_setup_services,
 )
+
+
+def _loaded_entry(coordinator: MagicMock | None = None) -> MagicMock:
+    """Return a loaded entry of this integration that holds the coordinator."""
+    entry = MagicMock()
+    entry.entry_id = "test_entry_id"
+    entry.domain = DOMAIN
+    entry.state = ConfigEntryState.LOADED
+    entry.runtime_data = coordinator
+    if coordinator is not None:
+        coordinator.config_entry = entry
+    return entry
 
 
 def test_dispense_water_schema_valid():
@@ -162,8 +175,7 @@ async def test_handle_dispense_water(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -198,8 +210,7 @@ async def test_handle_change_pin_without_config_update(hass: HomeAssistant) -> N
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -234,9 +245,7 @@ async def test_handle_change_pin_with_config_update(hass: HomeAssistant) -> None
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.entry_id = "test_entry_id"
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
     mock_entry.data = {CONF_PIN: 54321}
 
     with (
@@ -263,21 +272,12 @@ async def test_handle_change_pin_with_config_update(hass: HomeAssistant) -> None
 
         mock_coordinator.change_pin.assert_called_once_with("12345")
         mock_update_entry.assert_called_once()
+        assert mock_update_entry.call_args.args[0] is mock_entry
         mock_reload.assert_called_once_with("test_entry_id")
 
         # Verify the updated data
         call_args = mock_update_entry.call_args
         assert call_args[1]["data"][CONF_PIN] == "12345"
-
-
-async def test_get_coordinator_missing_device_id(hass: HomeAssistant) -> None:
-    """Test _get_coordinator with missing device_id."""
-    call = ServiceCall(hass, DOMAIN, "test", {})
-
-    with pytest.raises(ServiceValidationError) as exc_info:
-        _get_coordinator(hass, call)
-
-    assert exc_info.value.translation_key == "device_id_not_specified"
 
 
 async def test_get_coordinator_device_not_found(hass: HomeAssistant) -> None:
@@ -317,8 +317,10 @@ async def test_get_coordinator_config_entry_not_found(hass: HomeAssistant) -> No
         assert exc_info.value.translation_key == "config_entry_not_found"
 
 
-async def test_get_coordinator_invalid_runtime_data(hass: HomeAssistant) -> None:
-    """Test _get_coordinator with invalid runtime data."""
+async def test_get_coordinator_entry_of_another_integration(
+    hass: HomeAssistant,
+) -> None:
+    """A device that only belongs to another integration has no coordinator."""
     from homeassistant.helpers import device_registry as dr
 
     mock_device_registry = MagicMock()
@@ -326,8 +328,8 @@ async def test_get_coordinator_invalid_runtime_data(hass: HomeAssistant) -> None
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = "invalid_data"  # Not a BlancoUnitCoordinator
+    mock_entry = _loaded_entry()
+    mock_entry.domain = "other_integration"
 
     call = ServiceCall(hass, DOMAIN, "test", {"device_id": "test_device_id"})
 
@@ -338,7 +340,57 @@ async def test_get_coordinator_invalid_runtime_data(hass: HomeAssistant) -> None
         with pytest.raises(ServiceValidationError) as exc_info:
             _get_coordinator(hass, call)
 
-        assert exc_info.value.translation_key == "invalid_runtime_data"
+        assert exc_info.value.translation_key == "config_entry_not_found"
+
+
+async def test_get_coordinator_entry_not_loaded(hass: HomeAssistant) -> None:
+    """An entry that is not loaded has no runtime data to read."""
+    from homeassistant.helpers import device_registry as dr
+
+    mock_device_registry = MagicMock()
+    mock_device = MagicMock()
+    mock_device.config_entries = {"test_entry_id"}
+    mock_device_registry.async_get.return_value = mock_device
+
+    mock_entry = MagicMock(spec=["domain", "state", "entry_id"])
+    mock_entry.domain = DOMAIN
+    mock_entry.state = ConfigEntryState.SETUP_RETRY
+
+    call = ServiceCall(hass, DOMAIN, "test", {"device_id": "test_device_id"})
+
+    with (
+        patch.object(dr, "async_get", return_value=mock_device_registry),
+        patch.object(hass.config_entries, "async_get_entry", return_value=mock_entry),
+    ):
+        with pytest.raises(ServiceValidationError) as exc_info:
+            _get_coordinator(hass, call)
+
+        assert exc_info.value.translation_key == "config_entry_not_loaded"
+
+
+async def test_get_coordinator_picks_the_entry_of_this_integration(
+    hass: HomeAssistant,
+) -> None:
+    """A device shared with another integration still resolves to ours."""
+    from homeassistant.helpers import device_registry as dr
+
+    mock_coordinator = MagicMock(spec=BlancoUnitCoordinator)
+    other_entry = _loaded_entry()
+    other_entry.domain = "other_integration"
+    entries = {"other": other_entry, "ours": _loaded_entry(mock_coordinator)}
+
+    mock_device_registry = MagicMock()
+    mock_device = MagicMock()
+    mock_device.config_entries = ["other", "ours"]
+    mock_device_registry.async_get.return_value = mock_device
+
+    call = ServiceCall(hass, DOMAIN, "test", {"device_id": "test_device_id"})
+
+    with (
+        patch.object(dr, "async_get", return_value=mock_device_registry),
+        patch.object(hass.config_entries, "async_get_entry", side_effect=entries.get),
+    ):
+        assert _get_coordinator(hass, call) is mock_coordinator
 
 
 async def test_get_coordinator_success(hass: HomeAssistant) -> None:
@@ -352,8 +404,7 @@ async def test_get_coordinator_success(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     call = ServiceCall(hass, DOMAIN, "test", {"device_id": "test_device_id"})
 
@@ -450,8 +501,7 @@ async def test_handle_scan_wifi_networks(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -488,8 +538,7 @@ async def test_handle_connect_wifi(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -524,8 +573,7 @@ async def test_handle_disconnect_wifi(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -556,8 +604,7 @@ async def test_handle_allow_cloud_services(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -593,8 +640,7 @@ async def test_handle_allow_cloud_services_default_rca_id(
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -625,8 +671,7 @@ async def test_handle_factory_reset(hass: HomeAssistant) -> None:
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
 
-    mock_entry = MagicMock()
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
 
     with (
         patch(
@@ -674,9 +719,7 @@ async def test_change_pin_keeps_a_leading_zero(hass: HomeAssistant) -> None:
     mock_device = MagicMock()
     mock_device.config_entries = {"test_entry_id"}
     mock_device_registry.async_get.return_value = mock_device
-    mock_entry = MagicMock()
-    mock_entry.entry_id = "test_entry_id"
-    mock_entry.runtime_data = mock_coordinator
+    mock_entry = _loaded_entry(mock_coordinator)
     mock_entry.data = {CONF_PIN: "54321"}
 
     with (
