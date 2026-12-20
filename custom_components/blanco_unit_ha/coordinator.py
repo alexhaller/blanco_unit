@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -28,15 +28,29 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .client import BlancoUnitAuthenticationError, BlancoUnitBluetoothClient
 from .const import CONF_MAC, CONF_PIN, DOMAIN, RANDOM_MAC_PLACEHOLDER, SERVICE_UUID
-from .data import BlancoUnitData, BlancoUnitWifiNetwork
+from .data import BlancoUnitData, BlancoUnitSettings, BlancoUnitWifiNetwork
 
 _LOGGER = logging.getLogger(__name__)
 
-PARALLEL_UPDATES = 1
+
+def _error_translation(err: Exception) -> dict[str, Any]:
+    """Return the translated message for a failed request to the unit."""
+    if isinstance(err, (BleakConnectionError, BleakNotFoundError)):
+        return {
+            "translation_domain": DOMAIN,
+            "translation_key": "error_device_not_found",
+        }
+    return {
+        "translation_domain": DOMAIN,
+        "translation_key": "error_unknown",
+        "translation_placeholders": {"error": repr(err)},
+    }
 
 
 class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
     """Blanco Unit BLE coordinator."""
+
+    config_entry: ConfigEntry
 
     # -------------------------------
     # region Setup
@@ -115,7 +129,7 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
 
     async def refresh_data(self) -> None:
         """Load data from client."""
-        self.hass.async_create_task(self.async_request_refresh())
+        await self.async_request_refresh()
 
     # -------------------------------
     # region Control
@@ -127,60 +141,35 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
 
     async def set_temperature(self, cooling_celsius: int) -> None:
         """Set target cooling temperature (4-10°C)."""
-        await self._call(self._client.set_temperature, cooling_celsius)
-        # Refresh settings to verify the change
-        settings = await self._call(self._client.get_settings)
-        if self.data is not None:
-            self.async_set_updated_data(replace(self.data, settings=settings))
-        if settings.set_point_cooling != cooling_celsius:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="not_saved_temperature",
-                translation_placeholders={
-                    "expected": str(cooling_celsius),
-                    "actual": str(settings.set_point_cooling),
-                },
-            )
+        await self._write_setting(
+            self._client.set_temperature,
+            cooling_celsius,
+            ("not_saved_temperature", lambda settings: settings.set_point_cooling),
+        )
 
     async def set_heating_temperature(self, heating_celsius: int) -> None:
-        """Set target heating temperature (85-100°C, CHOICE.All only)."""
-        await self._call(self._client.set_heating_temperature, heating_celsius)
-        # Refresh settings to verify the change
-        settings = await self._call(self._client.get_settings)
-        if self.data is not None:
-            self.async_set_updated_data(replace(self.data, settings=settings))
-        if settings.set_point_heating != heating_celsius:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="not_saved_heating_temperature",
-                translation_placeholders={
-                    "expected": str(heating_celsius),
-                    "actual": str(settings.set_point_heating),
-                },
-            )
+        """Set target heating temperature (60-100°C, CHOICE.All only)."""
+        await self._write_setting(
+            self._client.set_heating_temperature,
+            heating_celsius,
+            (
+                "not_saved_heating_temperature",
+                lambda settings: settings.set_point_heating,
+            ),
+        )
 
     async def set_water_hardness(self, level: int) -> None:
         """Set water hardness level (1-9)."""
-        await self._call(self._client.set_water_hardness, level)
-        # Refresh settings to verify the change
-        settings = await self._call(self._client.get_settings)
-        if self.data is not None:
-            self.async_set_updated_data(replace(self.data, settings=settings))
-        if settings.wtr_hardness != level:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="not_saved_water_hardness",
-                translation_placeholders={
-                    "expected": str(level),
-                    "actual": str(settings.wtr_hardness),
-                },
-            )
+        await self._write_setting(
+            self._client.set_water_hardness,
+            level,
+            ("not_saved_water_hardness", lambda settings: settings.wtr_hardness),
+        )
 
     async def dispense_water(self, amount_ml: int, co2_intensity: int) -> None:
         """Dispense water with specified amount and CO2 intensity."""
-        await self._call(self._client.dispense_water, amount_ml, co2_intensity)
-        # Trigger refresh after dispensing
-        self.hass.async_create_task(self.async_request_refresh())
+        await self._command(self._client.dispense_water, amount_ml, co2_intensity)
+        await self.async_request_refresh()
 
     async def change_pin(self, new_pin: str) -> None:
         """Change the device PIN."""
@@ -193,19 +182,41 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
 
     async def set_calibration_still(self, amount: int) -> None:
         """Set calibration for still water."""
-        await self._call(self._client.set_calibration_still, amount)
-        # Refresh settings to get updated calibration value
-        settings = await self._call(self._client.get_settings)
-        if self.data is not None:
-            self.async_set_updated_data(replace(self.data, settings=settings))
+        await self._write_setting(self._client.set_calibration_still, amount)
 
     async def set_calibration_soda(self, amount: int) -> None:
         """Set calibration for soda water."""
-        await self._call(self._client.set_calibration_soda, amount)
-        # Refresh settings to get updated calibration value
-        settings = await self._call(self._client.get_settings)
-        if self.data is not None:
-            self.async_set_updated_data(replace(self.data, settings=settings))
+        await self._write_setting(self._client.set_calibration_soda, amount)
+
+    async def _write_setting(
+        self,
+        write: Callable[[int], Awaitable[bool]],
+        value: int,
+        verify: tuple[str, Callable[[BlancoUnitSettings], int]] | None = None,
+    ) -> None:
+        """Write a setting, read the settings back and check the unit took it.
+
+        verify names the error for a value the unit did not save and how to
+        read that value from the settings.
+        """
+        accepted = await self._call(write, value)
+        settings: BlancoUnitSettings = await self._call(self._client.get_settings)
+        self.async_set_updated_data(replace(self.data, settings=settings))
+        if verify is not None:
+            translation_key, read_back = verify
+            if (actual := read_back(settings)) != value:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=translation_key,
+                    translation_placeholders={
+                        "expected": str(value),
+                        "actual": str(actual),
+                    },
+                )
+        if not accepted:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_rejected"
+            )
 
     # -------------------------------
     # region Notifications
@@ -225,21 +236,21 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
 
     async def connect_wifi(self, ssid: str, password: str) -> None:
         """Connect the device to a WiFi network."""
-        if await self._call(self._client.connect_wifi, ssid, password):
-            await self._wait_for_ble_disconnect_and_reconnect()
+        await self._command(self._client.connect_wifi, ssid, password)
+        await self._wait_for_ble_disconnect_and_reconnect()
 
     async def disconnect_wifi(self) -> None:
         """Disconnect the device from WiFi."""
-        if await self._call(self._client.disconnect_wifi):
-            await self._wait_for_ble_disconnect_and_reconnect()
+        await self._command(self._client.disconnect_wifi)
+        await self._wait_for_ble_disconnect_and_reconnect()
 
     async def allow_cloud_services(self, rca_id: str = "") -> None:
         """Allow cloud services (Freigabe)."""
-        await self._call(self._client.allow_cloud_services, rca_id)
+        await self._command(self._client.allow_cloud_services, rca_id)
 
     async def factory_reset(self) -> None:
         """Perform a full software reset of the device."""
-        await self._call(self._client.factory_reset)
+        await self._command(self._client.factory_reset)
         await self.refresh_data()
 
     async def _wait_for_ble_disconnect_and_reconnect(self) -> None:
@@ -250,7 +261,7 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
             await asyncio.sleep(1)
         else:
             _LOGGER.warning("BLE device did not disconnect within 10s timeout")
-        self.hass.async_create_task(self.async_request_refresh())
+        await self.async_request_refresh()
 
     # -------------------------------
     # region Testing
@@ -287,59 +298,37 @@ class BlancoUnitCoordinator(DataUpdateCoordinator[BlancoUnitData]):
             # reraise auth issues
             _LOGGER.debug("_async_update_data ConfigEntryAuthFailed %s", str(err))
             raise ConfigEntryAuthFailed from err
-        except BleakConnectionError as err:
-            # treat BleakConnectionError as device not found
-            raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="error_device_not_found"
-            ) from err
-        except BleakNotFoundError as err:
-            _LOGGER.debug("_async_update_data BleakNotFoundError %s", str(err))
-            self._set_unavailable()
-            # treat BleakNotFoundError as device not found
-            raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="error_device_not_found"
-            ) from err
         except Exception as err:
             _LOGGER.debug("_async_update_data Exception %s", repr(err))
-            self._set_unavailable()
+            # a refused connection alone does not mean the unit is gone
+            if not isinstance(err, BleakConnectionError):
+                self._set_unavailable()
             # Device unreachable → tell HA gracefully
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="error_unknown",
-                translation_placeholders={"error": repr(err)},
-            ) from err
+            raise UpdateFailed(**_error_translation(err)) from err
 
     async def _call(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         """Execute a BLE client call safely."""
         try:
             return await func(*args, **kwargs)
         except BlancoUnitAuthenticationError as err:
-            # reraise auth issues
-            _LOGGER.debug("_call ConfigEntryAuthFailed %s", str(err))
-            raise ConfigEntryAuthFailed from err
-        except BleakConnectionError as err:
-            _LOGGER.debug("BleakConnectionError Exception %s", repr(err))
-            self._set_unavailable()
-            # treat BleakConnectionError as device not found
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="error_device_not_found"
-            ) from err
-        except BleakNotFoundError as err:
-            _LOGGER.debug("_call BleakNotFoundError %s", str(err))
-            self._set_unavailable()
-            # treat BleakNotFoundError as device not found
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="error_device_not_found"
+            _LOGGER.debug("_call authentication failed %s", str(err))
+            # ConfigEntryAuthFailed only starts reauth when a poll raises it
+            self.config_entry.async_start_reauth(self.hass)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="error_invalid_authentication",
             ) from err
         except Exception as err:
             _LOGGER.debug("_call Exception %s", repr(err))
             self._set_unavailable()
-            # Device unreachable → tell HA gracefully
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="error_unknown",
-                translation_placeholders={"error": repr(err)},
-            ) from err
+            raise HomeAssistantError(**_error_translation(err)) from err
+
+    async def _command(self, func: Callable[..., Awaitable[bool]], *args: Any) -> None:
+        """Send a command and fail if the unit does not acknowledge it."""
+        if not await self._call(func, *args):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_rejected"
+            )
 
     def _set_unavailable(self) -> None:
         _LOGGER.debug("_set_unavailable with data %s", str(self.data))

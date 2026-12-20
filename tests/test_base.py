@@ -23,6 +23,7 @@ def mock_coordinator():
     )
     coordinator.name = "Test Blanco Unit"
     coordinator.address = "AA:BB:CC:DD:EE:FF"
+    coordinator.last_update_success = True
     return coordinator
 
 
@@ -51,9 +52,9 @@ async def test_base_entity_available(mock_coordinator) -> None:
     assert entity.available is True
 
 
-async def test_base_entity_unavailable_when_data_none(mock_coordinator) -> None:
-    """Test BlancoUnitBaseEntity is unavailable when data is None."""
-    mock_coordinator.data = None
+async def test_base_entity_unavailable_after_a_failed_poll(mock_coordinator) -> None:
+    """A failed poll makes the entity unavailable, whatever the data says."""
+    mock_coordinator.last_update_success = False
     entity = TestEntity(mock_coordinator)
 
     assert entity.available is False
@@ -196,10 +197,6 @@ async def test_base_entity_available_edge_cases(mock_coordinator) -> None:
 
     # Normal case: data exists and is available
     assert entity.available is True
-
-    # Edge case: data is None
-    mock_coordinator.data = None
-    assert entity.available is False
 
     # Edge case: data exists but available is False
     mock_coordinator.data = BlancoUnitData(

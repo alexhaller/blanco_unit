@@ -12,6 +12,12 @@
     "invalid_runtime_data": {
       "message": "Device with ID {device_id} has invalid runtime data."
     },
+    "error_invalid_authentication": {
+      "message": "Authentication failed. Please check that the PIN is correct."
+    },
+    "command_rejected": {
+      "message": "The device did not accept the command."
+    },
     "error_device_not_found": {
       "message": "Device not found. Please check the MAC address and ensure the device is powered on and in range."
     },

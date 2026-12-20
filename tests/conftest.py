@@ -100,6 +100,7 @@ def mock_coordinator_fixture(mock_blanco_unit_data):
     coordinator.name = "Test Blanco Unit"
     coordinator.address = "AA:BB:CC:DD:EE:FF"
     coordinator.mac_address = "AA:BB:CC:DD:EE:FF"
+    coordinator.last_update_success = True
     return coordinator
 
 
