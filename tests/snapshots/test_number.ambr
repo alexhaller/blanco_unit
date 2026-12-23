@@ -91,7 +91,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:cup-water',
+    'original_icon': None,
     'original_name': 'Soda Water Calibration',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -106,7 +106,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Soda Water Calibration',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:cup-water',
       <NumberEntityCapabilityAttribute.MAX: 'max'>: 1000,
       <NumberEntityCapabilityAttribute.MIN: 'min'>: 1,
       <NumberEntityCapabilityAttribute.MODE: 'mode'>: <NumberMode.BOX: 'box'>,
@@ -152,7 +151,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:water',
+    'original_icon': None,
     'original_name': 'Still Water Calibration',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -167,7 +166,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Still Water Calibration',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:water',
       <NumberEntityCapabilityAttribute.MAX: 'max'>: 1000,
       <NumberEntityCapabilityAttribute.MIN: 'min'>: 1,
       <NumberEntityCapabilityAttribute.MODE: 'mode'>: <NumberMode.BOX: 'box'>,

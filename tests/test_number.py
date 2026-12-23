@@ -23,10 +23,10 @@ from custom_components.blanco_unit_ha.number import (
 from .conftest import setup_integration
 
 # Per calibration number: value for the data of the mock_coordinator fixture,
-# the coordinator method that writes it and its icon
+# and the coordinator method that writes it
 EXPECTED = {
-    "calibration_still": (5, "set_calibration_still", "mdi:water"),
-    "calibration_soda": (6, "set_calibration_soda", "mdi:cup-water"),
+    "calibration_still": (5, "set_calibration_still"),
+    "calibration_soda": (6, "set_calibration_soda"),
 }
 # Per temperature number: value for the data of the mock_coordinator fixture,
 # the coordinator method that writes it, its settings field and its range
@@ -40,7 +40,7 @@ TEMPERATURES = {
         100,
     ),
 }
-SETTERS = {setter for _, setter, _ in EXPECTED.values()} | {
+SETTERS = {setter for _, setter in EXPECTED.values()} | {
     setter for _, setter, _, _, _ in TEMPERATURES.values()
 }
 BASE_KEYS = {"calibration_still", "calibration_soda", "temperature"}
@@ -166,7 +166,7 @@ async def test_async_setup_entry(
 )
 async def test_number(mock_coordinator, description) -> None:
     """Test the value, the identity and the limits of every calibration."""
-    value, _, icon = EXPECTED[description.key]
+    value, _ = EXPECTED[description.key]
     number = BlancoUnitNumber(mock_coordinator, description)
 
     assert number.available is True
@@ -180,7 +180,6 @@ async def test_number(mock_coordinator, description) -> None:
     assert number.mode is NumberMode.BOX
     assert number.native_unit_of_measurement == "mL"
     assert number.entity_category is EntityCategory.CONFIG
-    assert number.icon == icon
 
 
 @pytest.mark.parametrize(
@@ -212,7 +211,7 @@ async def test_number_follows_coordinator_data(mock_coordinator, description) ->
 )
 async def test_number_set_value(mock_coordinator, description, value, written) -> None:
     """Test every calibration writes through its own coordinator method."""
-    _, setter, _ = EXPECTED[description.key]
+    _, setter = EXPECTED[description.key]
     number = BlancoUnitNumber(mock_coordinator, description)
 
     await number.async_set_native_value(value)
@@ -227,7 +226,7 @@ async def test_number_set_value(mock_coordinator, description, value, written) -
 )
 async def test_number_set_multiple_values(mock_coordinator, description) -> None:
     """Test every calibration can be set several times."""
-    _, setter, _ = EXPECTED[description.key]
+    _, setter = EXPECTED[description.key]
     number = BlancoUnitNumber(mock_coordinator, description)
 
     await number.async_set_native_value(1.0)
@@ -276,7 +275,6 @@ async def test_temperature_number(mock_coordinator, description) -> None:
     assert number.native_unit_of_measurement == UnitOfTemperature.CELSIUS
     assert number.device_class is NumberDeviceClass.TEMPERATURE
     assert number.entity_category is EntityCategory.CONFIG
-    assert number.icon is None
 
 
 @pytest.mark.parametrize(

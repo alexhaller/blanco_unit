@@ -130,7 +130,6 @@ async def test_select(mock_coordinator) -> None:
     assert select.has_entity_name is True
     assert select.entity_category is EntityCategory.CONFIG
     assert select.entity_registry_visible_default is True
-    assert select.icon == "mdi:water-opacity"
     assert select.device_class is None
     assert select.unit_of_measurement is None
 

@@ -36,7 +36,6 @@ class DisconnectButton(BlancoUnitBaseEntity, ButtonEntity):
 
     _attr_unique_id = "disconnect"
     _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:connection"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     @property
@@ -54,7 +53,6 @@ class RefreshDataButton(BlancoUnitBaseEntity, ButtonEntity):
 
     _attr_unique_id = "refresh_data"
     _attr_translation_key = _attr_unique_id
-    _attr_icon = "mdi:refresh"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     async def async_press(self) -> None:

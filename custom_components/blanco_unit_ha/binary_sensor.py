@@ -39,7 +39,6 @@ class BlancoUnitBinarySensorEntityDescription(BinarySensorEntityDescription):
 
 
 BINARY_SENSORS: tuple[BlancoUnitBinarySensorEntityDescription, ...] = (
-    # The icon depends on the state and comes from icons.json
     BlancoUnitBinarySensorEntityDescription(
         key="connection",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
@@ -48,21 +47,18 @@ BINARY_SENSORS: tuple[BlancoUnitBinarySensorEntityDescription, ...] = (
     ),
     BlancoUnitBinarySensorEntityDescription(
         key="water_dispensing",
-        icon="mdi:water-pump",
         is_on_fn=lambda data: required(data.status).wtr_disp_active,
     ),
     BlancoUnitBinarySensorEntityDescription(
         key="firmware_update",
         device_class=BinarySensorDeviceClass.UPDATE,
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:update",
         is_on_fn=lambda data: required(data.status).firm_upd_avlb,
     ),
     BlancoUnitBinarySensorEntityDescription(
         key="cloud_connection",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:cloud",
         is_on_fn=lambda data: required(data.wifi_info).cloud_connect,
     ),
     # CHOICE.All binary sensors (decoded from main_controller_status).
@@ -70,7 +66,6 @@ BINARY_SENSORS: tuple[BlancoUnitBinarySensorEntityDescription, ...] = (
     BlancoUnitBinarySensorEntityDescription(
         key="heater_active",
         device_class=BinarySensorDeviceClass.RUNNING,
-        icon="mdi:fire",
         is_on_fn=lambda data: bool(
             required(data.status).main_controller_status & STATUS_BIT_HEATER
         ),
@@ -79,7 +74,6 @@ BINARY_SENSORS: tuple[BlancoUnitBinarySensorEntityDescription, ...] = (
     BlancoUnitBinarySensorEntityDescription(
         key="compressor_active",
         device_class=BinarySensorDeviceClass.RUNNING,
-        icon="mdi:snowflake",
         is_on_fn=lambda data: bool(
             required(data.status).main_controller_status & STATUS_BIT_COMPRESSOR
         ),

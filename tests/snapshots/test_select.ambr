@@ -37,7 +37,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:water-opacity',
+    'original_icon': None,
     'original_name': 'Water Hardness Level',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -52,7 +52,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Water Hardness Level',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:water-opacity',
       <SelectEntityCapabilityAttribute.OPTIONS: 'options'>: list([
         '1',
         '2',

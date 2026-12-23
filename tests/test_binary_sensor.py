@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -14,7 +12,6 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
 from syrupy.assertion import SnapshotAssertion
 
-from custom_components.blanco_unit_ha import binary_sensor
 from custom_components.blanco_unit_ha.binary_sensor import (
     BINARY_SENSORS,
     STATUS_BIT_COMPRESSOR,
@@ -187,7 +184,6 @@ async def test_binary_sensor_on(mock_coordinator, description) -> None:
     assert sensor.unique_id == f"AA:BB:CC:DD:EE:FF_{description.key}"
     assert sensor.translation_key == description.key
     assert sensor.has_entity_name is True
-    assert sensor.icon == description.icon
 
 
 @pytest.mark.parametrize(
@@ -252,7 +248,7 @@ async def test_binary_sensor_follows_coordinator_data(mock_coordinator) -> None:
 
 
 async def test_binary_sensor_attributes(mock_coordinator) -> None:
-    """Test device class, category and icon of the binary sensors."""
+    """Test device class and category of the binary sensors."""
     connection = BlancoUnitBinarySensor(mock_coordinator, _description("connection"))
     dispensing = BlancoUnitBinarySensor(
         mock_coordinator, _description("water_dispensing")
@@ -263,22 +259,5 @@ async def test_binary_sensor_attributes(mock_coordinator) -> None:
     assert connection.entity_category is EntityCategory.DIAGNOSTIC
     assert dispensing.device_class is None
     assert dispensing.entity_category is None
-    assert dispensing.icon == "mdi:water-pump"
     assert update.device_class is BinarySensorDeviceClass.UPDATE
     assert update.entity_category is EntityCategory.DIAGNOSTIC
-    assert update.icon == "mdi:update"
-
-
-async def test_connection_binary_sensor_icon(mock_coordinator) -> None:
-    """Test the connection icon depends on the state through icons.json."""
-    sensor = BlancoUnitBinarySensor(mock_coordinator, _description("connection"))
-    icons = json.loads(
-        (Path(binary_sensor.__file__).parent / "icons.json").read_text(encoding="utf-8")
-    )
-
-    # No icon of its own, otherwise the frontend would ignore icons.json
-    assert sensor.icon is None
-    assert icons["entity"]["binary_sensor"][sensor.translation_key] == {
-        "default": "mdi:bluetooth-off",
-        "state": {"on": "mdi:bluetooth-connect"},
-    }

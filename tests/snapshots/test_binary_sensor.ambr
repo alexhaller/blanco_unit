@@ -76,7 +76,7 @@
     'options': dict({
     }),
     'original_device_class': <BinarySensorDeviceClass.CONNECTIVITY: 'connectivity'>,
-    'original_icon': 'mdi:cloud',
+    'original_icon': None,
     'original_name': 'Cloud Connection',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -92,7 +92,6 @@
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'connectivity',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Cloud Connection',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:cloud',
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.test_blanco_unit_cloud_connection',
@@ -128,7 +127,7 @@
     'options': dict({
     }),
     'original_device_class': <BinarySensorDeviceClass.UPDATE: 'update'>,
-    'original_icon': 'mdi:update',
+    'original_icon': None,
     'original_name': 'Firmware Update Available',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -144,7 +143,6 @@
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'update',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Firmware Update Available',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:update',
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.test_blanco_unit_firmware_update_available',
@@ -180,7 +178,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:water-pump',
+    'original_icon': None,
     'original_name': 'Water Dispensing',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -195,7 +193,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Water Dispensing',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:water-pump',
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.test_blanco_unit_water_dispensing',
