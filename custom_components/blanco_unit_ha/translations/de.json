@@ -1,0 +1,393 @@
+{
+  "exceptions": {
+    "device_not_found": {
+      "message": "Gerät mit der ID {device_id} nicht gefunden."
+    },
+    "config_entry_not_found": {
+      "message": "Konfigurationseintrag für das Gerät {device_id} nicht gefunden."
+    },
+    "config_entry_not_loaded": {
+      "message": "Die Blanco Unit mit der Geräte-ID {device_id} ist nicht geladen. Prüfe den Eintrag der Integration und versuche es erneut."
+    },
+    "error_invalid_authentication": {
+      "message": "Anmeldung fehlgeschlagen. Bitte prüfe, ob die PIN stimmt."
+    },
+    "command_rejected": {
+      "message": "Das Gerät hat den Befehl nicht angenommen."
+    },
+    "error_device_not_found": {
+      "message": "Gerät nicht gefunden. Bitte prüfe die MAC-Adresse und ob das Gerät eingeschaltet und in Reichweite ist."
+    },
+    "error_unknown": {
+      "message": "Ein unbekannter Fehler ist aufgetreten: {error}"
+    },
+    "not_saved_temperature": {
+      "message": "Die Temperaturänderung wurde auf dem Gerät nicht gespeichert. Erwartet: {expected}°C, das Gerät zeigt {actual}°C."
+    },
+    "not_saved_heating_temperature": {
+      "message": "Die Änderung der Heiztemperatur wurde auf dem Gerät nicht gespeichert. Erwartet: {expected}°C, das Gerät zeigt {actual}°C."
+    },
+    "not_saved_water_hardness": {
+      "message": "Die Änderung der Wasserhärte wurde auf dem Gerät nicht gespeichert. Erwartet: Stufe {expected}, das Gerät zeigt Stufe {actual}."
+    },
+    "pin_change_rejected": {
+      "message": "Das Gerät hat die neue PIN nicht angenommen. Die bisherige PIN gilt weiter."
+    }
+  },
+  "config": {
+    "flow_title": "{name}",
+    "error": {
+      "invalid_pin_format": "Die PIN muss aus genau 5 Ziffern bestehen (00000-99999).",
+      "error_device_not_found": "Gerät nicht gefunden. Prüfe die MAC-Adresse (Format XX:XX:XX:XX:XX:XX) und ob die Blanco Unit eingeschaltet und in Bluetooth-Reichweite ist.",
+      "error_invalid_authentication": "Anmeldung fehlgeschlagen. Bitte prüfe, ob die PIN stimmt.",
+      "error_device_unreachable": "Das Gerät ist nicht erreichbar. Stelle sicher, dass es eingeschaltet, in Bluetooth-Reichweite und nicht schon mit einer anderen App verbunden ist: {error}",
+      "error_no_connection_slot": "Kein freier Bluetooth-Verbindungsplatz. Trenne ein anderes Bluetooth-Gerät vom Adapter oder Proxy oder füge einen Bluetooth-Proxy hinzu und versuche es dann erneut.",
+      "error_device_not_responding": "Die Blanco Unit hat über Bluetooth nicht geantwortet, auch nicht nach erneutem Verbinden. Starte den Rechner neu, auf dem Home Assistant läuft (nur Home Assistant neu zu starten reicht nicht), oder starte den Bluetooth-Proxy neu und versuche es dann erneut. Hilft das nicht, starte die Blanco Unit neu.",
+      "error_connection": "Die Kommunikation mit dem Gerät ist fehlgeschlagen: {error}",
+      "error_unknown": "Die Verbindung zum Gerät ist fehlgeschlagen: {error}"
+    },
+    "abort": {
+      "already_configured": "Dieses Gerät ist bereits konfiguriert.",
+      "reconfigure_successful": "Die Konfiguration wurde aktualisiert.",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich.",
+      "wrong_device": "Falsches Gerät ausgewählt. Bitte wähle für die erneute Anmeldung das richtige Gerät.",
+      "no_legacy_entries": "Es gibt keinen Eintrag der alten Integration `blanco_unit` mehr, der übernommen werden kann. Ist ihr Ordner custom_components/blanco_unit noch installiert, entferne ihn und starte zuerst neu."
+    },
+    "step": {
+      "user": {
+        "title": "Blanco Unit hinzufügen",
+        "description": "Richte deinen Wasserspender Blanco Unit ein. MAC-Adresse und PIN findest du in den Geräteunterlagen.",
+        "data": {
+          "conf_mac": "MAC-Adresse",
+          "conf_name": "Gerätename",
+          "conf_pin": "PIN (5 Ziffern)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Blanco Unit erneut anmelden",
+        "description": "Das Gerät verlangt eine erneute Anmeldung. Bitte gib die richtige PIN ein.",
+        "data": {
+          "conf_mac": "MAC-Adresse",
+          "conf_name": "Gerätename",
+          "conf_pin": "PIN (5 Ziffern)"
+        }
+      },
+      "reconfigure": {
+        "title": "Blanco Unit neu konfigurieren",
+        "description": "Aktualisiere die Konfiguration deiner Blanco Unit.",
+        "data": {
+          "conf_mac": "MAC-Adresse",
+          "conf_name": "Gerätename",
+          "conf_pin": "PIN (5 Ziffern)"
+        }
+      },
+      "choose": {
+        "title": "Blanco Unit hinzufügen",
+        "description": "Es sind noch Einträge der alten Integration `blanco_unit` eingerichtet. Diese Domain nutzen diese Integration bis v2 und Nailik/blanco_unit, deshalb werden Einträge von beiden angeboten.",
+        "menu_options": {
+          "migrate": "Vorhandenen Eintrag übernehmen",
+          "manual": "Neue Unit einrichten"
+        }
+      },
+      "migrate": {
+        "title": "Vorhandenen Eintrag übernehmen",
+        "description": "Der gewählte Eintrag zieht mit Gerät, Entitäten, Entitäts-IDs und Verlauf zu Blanco Unit (BLE) um und wird danach aus der alten Integration entfernt. Seine Einstellungen samt PIN werden unverändert übernommen. Einträge von Nailik/blanco_unit nutzen dieselbe Domain und werden genauso übernommen.",
+        "data": {
+          "legacy_entry_id": "Eintrag"
+        }
+      },
+      "migrate_confirm": {
+        "title": "{name} übernehmen?",
+        "description": "{name} ({mac}) ist noch mit der alten Integration `blanco_unit` eingerichtet (diese Integration bis v2 oder Nailik/blanco_unit). Beim Übernehmen ziehen Gerät, Entitäten, Entitäts-IDs und Verlauf zu Blanco Unit (BLE) um, die Einstellungen samt PIN werden kopiert, und der alte Eintrag wird entfernt."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connection": {
+        "name": "BLE-Verbindung"
+      },
+      "water_dispensing": {
+        "name": "Wasserausgabe"
+      },
+      "firmware_update": {
+        "name": "Firmware-Update verfügbar"
+      },
+      "cloud_connection": {
+        "name": "Cloud-Verbindung"
+      },
+      "heater_active": {
+        "name": "Heizung aktiv"
+      },
+      "compressor_active": {
+        "name": "Kompressor aktiv"
+      }
+    },
+    "button": {
+      "refresh_data": {
+        "name": "Daten aktualisieren"
+      },
+      "disconnect": {
+        "name": "Verbindung trennen"
+      }
+    },
+    "number": {
+      "calibration_still": {
+        "name": "Kalibrierung stilles Wasser"
+      },
+      "calibration_soda": {
+        "name": "Kalibrierung Sprudelwasser"
+      },
+      "temperature": {
+        "name": "Kühltemperatur"
+      },
+      "heating_temperature": {
+        "name": "Heiztemperatur"
+      }
+    },
+    "select": {
+      "water_hardness": {
+        "name": "Wasserhärte",
+        "state": {
+          "1": "<8°dH",
+          "2": "8-10°dH",
+          "3": "11-13°dH",
+          "4": "14-16°dH",
+          "5": "17-19°dH",
+          "6": "20-22°dH",
+          "7": "23-25°dH",
+          "8": "26-28°dH",
+          "9": ">28°dH"
+        }
+      }
+    },
+    "sensor": {
+      "filter_remaining": {
+        "name": "Filter Restkapazität"
+      },
+      "co2_remaining": {
+        "name": "CO2-Zylinder Restmenge"
+      },
+      "tap_state": {
+        "name": "Zustand Armatur"
+      },
+      "clean_mode_state": {
+        "name": "Zustand Reinigungsmodus"
+      },
+      "error_bits": {
+        "name": "Fehlercode"
+      },
+      "boiler_temp_1": {
+        "name": "Boilertemperatur 1"
+      },
+      "boiler_temp_2": {
+        "name": "Boilertemperatur 2"
+      },
+      "cooling_temp": {
+        "name": "Kompressortemperatur"
+      },
+      "main_controller_status": {
+        "name": "Status Hauptsteuerung"
+      },
+      "conn_controller_status": {
+        "name": "Status Verbindungssteuerung"
+      },
+      "filter_lifetime": {
+        "name": "Filterlebensdauer"
+      },
+      "post_flush_quantity": {
+        "name": "Nachspülmenge"
+      },
+      "heating_setpoint": {
+        "name": "Heizung Sollwert"
+      },
+      "hot_water_calibration": {
+        "name": "Kalibrierung Heißwasser"
+      },
+      "medium_carbonation_ratio": {
+        "name": "CO2-Verhältnis Medium"
+      },
+      "classic_carbonation_ratio": {
+        "name": "CO2-Verhältnis Classic"
+      },
+      "firmware_main": {
+        "name": "Firmware Hauptsteuerung"
+      },
+      "firmware_comm": {
+        "name": "Firmware Kommunikationssteuerung"
+      },
+      "firmware_elec": {
+        "name": "Firmware Elektroniksteuerung"
+      },
+      "device_name": {
+        "name": "Gerätename"
+      },
+      "reset_count": {
+        "name": "Reset-Zähler"
+      },
+      "device_type": {
+        "name": "Gerätetyp"
+      },
+      "device_id": {
+        "name": "Geräte-ID"
+      },
+      "serial_number": {
+        "name": "Seriennummer"
+      },
+      "service_code": {
+        "name": "Servicecode"
+      },
+      "wifi_ssid": {
+        "name": "WLAN-Name"
+      },
+      "wifi_signal": {
+        "name": "WLAN-Signalstärke"
+      },
+      "ip_address": {
+        "name": "IP-Adresse"
+      },
+      "ble_mac": {
+        "name": "Bluetooth-MAC-Adresse"
+      },
+      "wifi_mac": {
+        "name": "WLAN-MAC-Adresse"
+      },
+      "gateway": {
+        "name": "Netzwerk-Gateway"
+      },
+      "gateway_mac": {
+        "name": "Gateway-MAC-Adresse"
+      },
+      "subnet": {
+        "name": "Subnetzmaske"
+      }
+    }
+  },
+  "issues": {
+    "temperature_selects_replaced": {
+      "title": "Temperaturen von {name} sind jetzt Zahlen-Entitäten",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Temperaturen von {name} sind jetzt Zahlen-Entitäten",
+            "description": "Kühl- und Heiztemperatur von {name} waren Auswahl-Entitäten (select). Jetzt sind sie Zahlen-Entitäten (number) mit gleichem Bereich, gleicher Einheit, gleichem Namen und gleichem Raum:\n\n{entities}\n\nDer Verlauf der Auswahl-Entitäten bleibt unter ihren alten Entitäts-IDs und wird nicht übernommen. Automationen, Skripte, Szenen und Dashboards, die diese Auswahl-Entitäten oder die Aktion `select.select_option` dafür verwenden, musst du auf die Zahlen-Entitäten und die Aktion `number.set_value` umstellen. Sende das Formular ab, um diese Meldung zu schließen, sobald das erledigt ist."
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "dispense_water": {
+      "name": "Wasser ausgeben",
+      "description": "Gibt eine bestimmte Menge Wasser mit der gewählten Kohlensäurestufe aus.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die das Wasser ausgeben soll."
+        },
+        "amount_ml": {
+          "name": "Menge",
+          "description": "Auszugebende Wassermenge in Millilitern (50-1500 ml)."
+        },
+        "co2_intensity": {
+          "name": "Kohlensäurestufe",
+          "description": "Kohlensäuregehalt: 1 = stilles Wasser, 2 = mittlerer Gehalt, 3 = hoher Gehalt."
+        }
+      }
+    },
+    "change_pin": {
+      "name": "PIN ändern",
+      "description": "Ändert die PIN des Geräts. Auf Wunsch wird auch die Konfiguration der Integration angepasst, damit sie sich mit der neuen PIN automatisch wieder verbindet.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, deren PIN geändert werden soll."
+        },
+        "new_pin": {
+          "name": "Neue PIN",
+          "description": "Neue PIN aus 5 Ziffern (00000-99999)."
+        },
+        "update_config": {
+          "name": "Konfiguration anpassen",
+          "description": "Wenn aktiviert, wird die neue PIN in die Konfiguration der Integration übernommen und das Gerät verbindet sich automatisch neu. Wenn deaktiviert, musst du die Integration mit der neuen PIN von Hand neu konfigurieren."
+        }
+      }
+    },
+    "scan_protocol_parameters": {
+      "name": "Protokollparameter prüfen",
+      "description": "Testet Protokollparameter mit einem eigenen BLE-Befehl. Die Antwort wird zurückgegeben und auf Debug-Ebene protokolliert.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die getestet werden soll."
+        },
+        "data": {
+          "name": "Daten",
+          "description": "Objekt mit evt_type (erforderlich), ctrl (optional) und pars (optional)."
+        }
+      }
+    },
+    "scan_wifi_networks": {
+      "name": "WLAN-Netze suchen",
+      "description": "Sucht nach verfügbaren WLAN-Netzen in der Nähe des Geräts.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die suchen soll."
+        }
+      }
+    },
+    "connect_wifi": {
+      "name": "Mit WLAN verbinden",
+      "description": "Verbindet das Gerät mit einem WLAN-Netz.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die verbunden werden soll."
+        },
+        "ssid": {
+          "name": "SSID",
+          "description": "Name des WLAN-Netzes, mit dem sich das Gerät verbinden soll."
+        },
+        "password": {
+          "name": "Passwort",
+          "description": "Passwort des WLAN-Netzes."
+        }
+      }
+    },
+    "disconnect_wifi": {
+      "name": "WLAN trennen",
+      "description": "Trennt das Gerät vom aktuellen WLAN-Netz.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die vom WLAN getrennt werden soll."
+        }
+      }
+    },
+    "allow_cloud_services": {
+      "name": "Cloud-Dienste erlauben",
+      "description": "Erlaubt Cloud-Dienste auf dem Gerät (Freigabe). Damit dürfen die Cloud-Dienste des Herstellers mit dem Gerät kommunizieren.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, auf der Cloud-Dienste erlaubt werden sollen."
+        },
+        "rca_id": {
+          "name": "RCA-ID",
+          "description": "ID für den Cloud-Fernzugriff (Remote Cloud Access). Leer lassen, um alle Cloud-Dienste zu erlauben."
+        }
+      }
+    },
+    "factory_reset": {
+      "name": "Auf Werkseinstellungen zurücksetzen",
+      "description": "Setzt die Software des Geräts vollständig zurück. Alle Geräteeinstellungen werden auf die Werkseinstellungen zurückgesetzt.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Die Blanco Unit, die auf Werkseinstellungen zurückgesetzt werden soll."
+        }
+      }
+    }
+  }
+}
