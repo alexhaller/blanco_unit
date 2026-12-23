@@ -1,3 +1,9 @@
+## [4.1.0](https://github.com/alexhaller/blanco_unit/compare/v4.0.0...v4.1.0) (2026-12-23)
+
+### Features
+
+* add a German translation ([#12](https://github.com/alexhaller/blanco_unit/issues/12)) ([a3b7eee](https://github.com/alexhaller/blanco_unit/commit/a3b7eeea537eadcb66c2c80598be76e57a2b58ba))
+
 ## [4.0.0](https://github.com/alexhaller/blanco_unit/compare/v3.1.2...v4.0.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
