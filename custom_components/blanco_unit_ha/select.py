@@ -37,7 +37,6 @@ SELECTS: tuple[BlancoUnitSelectEntityDescription, ...] = (
     BlancoUnitSelectEntityDescription(
         key="water_hardness",
         options=_HARDNESS_OPTIONS,
-        icon="mdi:water-opacity",
         entity_category=EntityCategory.CONFIG,
         value_fn=lambda data: required(data.settings).wtr_hardness,
         set_fn=lambda coordinator, value: coordinator.set_water_hardness(value),

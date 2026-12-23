@@ -25,7 +25,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:bluetooth',
+    'original_icon': None,
     'original_name': 'Bluetooth MAC Address',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -40,7 +40,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Bluetooth MAC Address',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:bluetooth',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_bluetooth_mac_address',
@@ -76,7 +75,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:spray',
+    'original_icon': None,
     'original_name': 'Cleaning Mode State',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -91,7 +90,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Cleaning Mode State',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:spray',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_cleaning_mode_state',
@@ -129,7 +127,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:history',
+    'original_icon': None,
     'original_name': 'CO2 Cylinder Remaining',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -144,7 +142,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit CO2 Cylinder Remaining',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:history',
       <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.MEASUREMENT: 'measurement'>,
       <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: '%',
     }),
@@ -182,7 +179,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:chip',
+    'original_icon': None,
     'original_name': 'Communication Controller Firmware',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -197,7 +194,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Communication Controller Firmware',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:chip',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_communication_controller_firmware',
@@ -233,7 +229,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:information',
+    'original_icon': None,
     'original_name': 'Device ID',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -248,7 +244,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Device ID',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:information',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_device_id',
@@ -284,7 +279,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:label',
+    'original_icon': None,
     'original_name': 'Device Name',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -299,7 +294,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Device Name',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:label',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_device_name',
@@ -335,7 +329,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:information',
+    'original_icon': None,
     'original_name': 'Device Type',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -350,7 +344,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Device Type',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:information',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_device_type',
@@ -386,7 +379,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:chip',
+    'original_icon': None,
     'original_name': 'Electronic Controller Firmware',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -401,7 +394,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Electronic Controller Firmware',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:chip',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_electronic_controller_firmware',
@@ -437,7 +429,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:alert-circle',
+    'original_icon': None,
     'original_name': 'Error Code',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -452,7 +444,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Error Code',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:alert-circle',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_error_code',
@@ -490,7 +481,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:history',
+    'original_icon': None,
     'original_name': 'Filter Capacity Remaining',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -505,7 +496,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Filter Capacity Remaining',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:history',
       <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.MEASUREMENT: 'measurement'>,
       <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: '%',
     }),
@@ -546,7 +536,7 @@
       }),
     }),
     'original_device_class': <SensorDeviceClass.DURATION: 'duration'>,
-    'original_icon': 'mdi:calendar-clock',
+    'original_icon': None,
     'original_name': 'Filter Lifetime',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -562,7 +552,6 @@
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'duration',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Filter Lifetime',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:calendar-clock',
       <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfTime.DAYS: 'd'>,
     }),
     'context': <ANY>,
@@ -599,7 +588,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:router-network',
+    'original_icon': None,
     'original_name': 'Gateway MAC Address',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -614,7 +603,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Gateway MAC Address',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:router-network',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_gateway_mac_address',
@@ -650,7 +638,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:ip-network',
+    'original_icon': None,
     'original_name': 'IP Address',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -665,7 +653,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit IP Address',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:ip-network',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_ip_address',
@@ -701,7 +688,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:chip',
+    'original_icon': None,
     'original_name': 'Main Controller Firmware',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -716,7 +703,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Main Controller Firmware',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:chip',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_main_controller_firmware',
@@ -752,7 +738,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:router-network',
+    'original_icon': None,
     'original_name': 'Network Gateway',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -767,7 +753,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Network Gateway',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:router-network',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_network_gateway',
@@ -806,7 +791,7 @@
       }),
     }),
     'original_device_class': <SensorDeviceClass.VOLUME: 'volume'>,
-    'original_icon': 'mdi:water',
+    'original_icon': None,
     'original_name': 'Post-Flush Quantity',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -822,7 +807,6 @@
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'volume',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Post-Flush Quantity',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:water',
       <EntityStateAttribute.UNIT_OF_MEASUREMENT: 'unit_of_measurement'>: <UnitOfVolume.MILLILITERS: 'mL'>,
     }),
     'context': <ANY>,
@@ -861,7 +845,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:counter',
+    'original_icon': None,
     'original_name': 'Reset Count',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -876,7 +860,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Reset Count',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:counter',
       <SensorEntityCapabilityAttribute.STATE_CLASS: 'state_class'>: <SensorStateClass.TOTAL_INCREASING: 'total_increasing'>,
     }),
     'context': <ANY>,
@@ -913,7 +896,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:barcode',
+    'original_icon': None,
     'original_name': 'Serial Number',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -928,7 +911,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Serial Number',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:barcode',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_serial_number',
@@ -964,7 +946,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:barcode-scan',
+    'original_icon': None,
     'original_name': 'Service Code',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -979,7 +961,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Service Code',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:barcode-scan',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_service_code',
@@ -1015,7 +996,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:ip-network-outline',
+    'original_icon': None,
     'original_name': 'Subnet Mask',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -1030,7 +1011,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Subnet Mask',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:ip-network-outline',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_subnet_mask',
@@ -1066,7 +1046,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:water-pump',
+    'original_icon': None,
     'original_name': 'Tap State',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -1081,7 +1061,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Tap State',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:water-pump',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_tap_state',
@@ -1117,7 +1096,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:network',
+    'original_icon': None,
     'original_name': 'WiFi MAC Address',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -1132,7 +1111,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit WiFi MAC Address',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:network',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_wifi_mac_address',
@@ -1168,7 +1146,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:wifi',
+    'original_icon': None,
     'original_name': 'WiFi Network Name',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -1183,7 +1161,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit WiFi Network Name',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:wifi',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.test_blanco_unit_wifi_network_name',

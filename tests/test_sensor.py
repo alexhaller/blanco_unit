@@ -243,7 +243,6 @@ async def test_sensor(mock_coordinator, description) -> None:
     assert sensor.unique_id == f"AA:BB:CC:DD:EE:FF_{description.key}"
     assert sensor.translation_key == description.key
     assert sensor.has_entity_name is True
-    assert sensor.icon == description.icon
 
 
 @pytest.mark.parametrize(
@@ -284,7 +283,6 @@ async def test_measurement_sensor_attributes(mock_coordinator) -> None:
     assert sensor.state_class is SensorStateClass.MEASUREMENT
     assert sensor.device_class is None
     assert sensor.entity_category is None
-    assert sensor.icon == "mdi:history"
 
 
 async def test_diagnostic_sensor_attributes(mock_coordinator) -> None:
@@ -295,7 +293,6 @@ async def test_diagnostic_sensor_attributes(mock_coordinator) -> None:
     assert sensor.state_class is SensorStateClass.MEASUREMENT
     assert sensor.device_class is SensorDeviceClass.SIGNAL_STRENGTH
     assert sensor.entity_category is EntityCategory.DIAGNOSTIC
-    assert sensor.icon is None
 
 
 async def test_choice_all_sensor_attributes(mock_coordinator) -> None:
@@ -306,4 +303,3 @@ async def test_choice_all_sensor_attributes(mock_coordinator) -> None:
     assert sensor.state_class is SensorStateClass.MEASUREMENT
     assert sensor.device_class is SensorDeviceClass.TEMPERATURE
     assert sensor.entity_category is None
-    assert sensor.icon == "mdi:thermometer-water"

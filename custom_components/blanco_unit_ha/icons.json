@@ -6,6 +6,140 @@
         "state": {
           "on": "mdi:bluetooth-connect"
         }
+      },
+      "water_dispensing": {
+        "default": "mdi:water-pump"
+      },
+      "firmware_update": {
+        "default": "mdi:update"
+      },
+      "cloud_connection": {
+        "default": "mdi:cloud"
+      },
+      "heater_active": {
+        "default": "mdi:fire"
+      },
+      "compressor_active": {
+        "default": "mdi:snowflake"
+      }
+    },
+    "button": {
+      "disconnect": {
+        "default": "mdi:connection"
+      },
+      "refresh_data": {
+        "default": "mdi:refresh"
+      }
+    },
+    "number": {
+      "calibration_still": {
+        "default": "mdi:water"
+      },
+      "calibration_soda": {
+        "default": "mdi:cup-water"
+      }
+    },
+    "select": {
+      "water_hardness": {
+        "default": "mdi:water-opacity"
+      }
+    },
+    "sensor": {
+      "filter_remaining": {
+        "default": "mdi:history"
+      },
+      "co2_remaining": {
+        "default": "mdi:history"
+      },
+      "tap_state": {
+        "default": "mdi:water-pump"
+      },
+      "clean_mode_state": {
+        "default": "mdi:spray"
+      },
+      "error_bits": {
+        "default": "mdi:alert-circle"
+      },
+      "filter_lifetime": {
+        "default": "mdi:calendar-clock"
+      },
+      "post_flush_quantity": {
+        "default": "mdi:water"
+      },
+      "firmware_main": {
+        "default": "mdi:chip"
+      },
+      "firmware_comm": {
+        "default": "mdi:chip"
+      },
+      "firmware_elec": {
+        "default": "mdi:chip"
+      },
+      "device_name": {
+        "default": "mdi:label"
+      },
+      "reset_count": {
+        "default": "mdi:counter"
+      },
+      "device_type": {
+        "default": "mdi:information"
+      },
+      "device_id": {
+        "default": "mdi:information"
+      },
+      "serial_number": {
+        "default": "mdi:barcode"
+      },
+      "service_code": {
+        "default": "mdi:barcode-scan"
+      },
+      "wifi_ssid": {
+        "default": "mdi:wifi"
+      },
+      "ip_address": {
+        "default": "mdi:ip-network"
+      },
+      "ble_mac": {
+        "default": "mdi:bluetooth"
+      },
+      "wifi_mac": {
+        "default": "mdi:network"
+      },
+      "gateway": {
+        "default": "mdi:router-network"
+      },
+      "gateway_mac": {
+        "default": "mdi:router-network"
+      },
+      "subnet": {
+        "default": "mdi:ip-network-outline"
+      },
+      "boiler_temp_1": {
+        "default": "mdi:thermometer-water"
+      },
+      "boiler_temp_2": {
+        "default": "mdi:thermometer-water"
+      },
+      "cooling_temp": {
+        "default": "mdi:heat-wave"
+      },
+      "main_controller_status": {
+        "default": "mdi:chip"
+      },
+      "conn_controller_status": {
+        "default": "mdi:chip"
+      },
+      "medium_carbonation_ratio": {
+        "default": "mdi:gas-cylinder"
+      },
+      "classic_carbonation_ratio": {
+        "default": "mdi:gas-cylinder"
+      },
+      "heating_setpoint": {
+        "default": "mdi:thermometer-high"
+      },
+      "hot_water_calibration": {
+        "default": "mdi:water-thermometer"
       }
     }
   }

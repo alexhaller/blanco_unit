@@ -25,7 +25,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:connection',
+    'original_icon': None,
     'original_name': 'Disconnect',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -40,7 +40,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Disconnect',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:connection',
     }),
     'context': <ANY>,
     'entity_id': 'button.test_blanco_unit_disconnect',
@@ -76,7 +75,7 @@
     'options': dict({
     }),
     'original_device_class': None,
-    'original_icon': 'mdi:refresh',
+    'original_icon': None,
     'original_name': 'Refresh Data',
     'platform': 'blanco_unit_ha',
     'previous_unique_id': None,
@@ -91,7 +90,6 @@
   StateSnapshot({
     'attributes': ReadOnlyDict({
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Test Blanco Unit Refresh Data',
-      <EntityStateAttribute.ICON: 'icon'>: 'mdi:refresh',
     }),
     'context': <ANY>,
     'entity_id': 'button.test_blanco_unit_refresh_data',

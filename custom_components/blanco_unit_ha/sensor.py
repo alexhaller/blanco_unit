@@ -45,33 +45,28 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     # Status sensors
     BlancoUnitSensorEntityDescription(
         key="filter_remaining",
-        icon="mdi:history",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: required(data.status).filter_rest,
     ),
     BlancoUnitSensorEntityDescription(
         key="co2_remaining",
-        icon="mdi:history",
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: required(data.status).co2_rest,
     ),
     BlancoUnitSensorEntityDescription(
         key="tap_state",
-        icon="mdi:water-pump",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.status).tap_state,
     ),
     BlancoUnitSensorEntityDescription(
         key="clean_mode_state",
-        icon="mdi:spray",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.status).clean_mode_state,
     ),
     BlancoUnitSensorEntityDescription(
         key="error_bits",
-        icon="mdi:alert-circle",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.status).err_bits,
     ),
@@ -79,7 +74,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     BlancoUnitSensorEntityDescription(
         key="filter_lifetime",
         device_class=SensorDeviceClass.DURATION,
-        icon="mdi:calendar-clock",
         native_unit_of_measurement=UnitOfTime.DAYS,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).filter_life_tm,
@@ -87,7 +81,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     BlancoUnitSensorEntityDescription(
         key="post_flush_quantity",
         device_class=SensorDeviceClass.VOLUME,
-        icon="mdi:water",
         native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).post_flush_quantity,
@@ -95,64 +88,54 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     # System info sensors
     BlancoUnitSensorEntityDescription(
         key="firmware_main",
-        icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.system_info).sw_ver_main_con,
     ),
     BlancoUnitSensorEntityDescription(
         key="firmware_comm",
-        icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.system_info).sw_ver_comm_con,
     ),
     BlancoUnitSensorEntityDescription(
         key="firmware_elec",
-        icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.system_info).sw_ver_elec_con,
     ),
     BlancoUnitSensorEntityDescription(
         key="device_name",
-        icon="mdi:label",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.system_info).dev_name,
     ),
     BlancoUnitSensorEntityDescription(
         key="reset_count",
-        icon="mdi:counter",
         entity_category=EntityCategory.DIAGNOSTIC,
         state_class=SensorStateClass.TOTAL_INCREASING,
         value_fn=lambda data: required(data.system_info).reset_cnt,
     ),
     BlancoUnitSensorEntityDescription(
         key="device_type",
-        icon="mdi:information",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: data.device_type,
     ),
     BlancoUnitSensorEntityDescription(
         key="device_id",
-        icon="mdi:information",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: data.device_id,
     ),
     # Identity sensors
     BlancoUnitSensorEntityDescription(
         key="serial_number",
-        icon="mdi:barcode",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.identity).serial_no,
     ),
     BlancoUnitSensorEntityDescription(
         key="service_code",
-        icon="mdi:barcode-scan",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.identity).service_code,
     ),
     # WiFi sensors
     BlancoUnitSensorEntityDescription(
         key="wifi_ssid",
-        icon="mdi:wifi",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).ssid,
     ),
@@ -166,37 +149,31 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     ),
     BlancoUnitSensorEntityDescription(
         key="ip_address",
-        icon="mdi:ip-network",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).ip,
     ),
     BlancoUnitSensorEntityDescription(
         key="ble_mac",
-        icon="mdi:bluetooth",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).ble_mac,
     ),
     BlancoUnitSensorEntityDescription(
         key="wifi_mac",
-        icon="mdi:network",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).wifi_mac,
     ),
     BlancoUnitSensorEntityDescription(
         key="gateway",
-        icon="mdi:router-network",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).gateway,
     ),
     BlancoUnitSensorEntityDescription(
         key="gateway_mac",
-        icon="mdi:router-network",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).gateway_mac,
     ),
     BlancoUnitSensorEntityDescription(
         key="subnet",
-        icon="mdi:ip-network-outline",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.wifi_info).subnet,
     ),
@@ -206,7 +183,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:thermometer-water",
         value_fn=lambda data: required(data.status).temp_boil_1,
         choice_all_only=True,
     ),
@@ -215,7 +191,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:thermometer-water",
         value_fn=lambda data: required(data.status).temp_boil_2,
         choice_all_only=True,
     ),
@@ -226,20 +201,17 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:heat-wave",
         value_fn=lambda data: required(data.status).temp_comp,
         choice_all_only=True,
     ),
     BlancoUnitSensorEntityDescription(
         key="main_controller_status",
-        icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.status).main_controller_status,
         choice_all_only=True,
     ),
     BlancoUnitSensorEntityDescription(
         key="conn_controller_status",
-        icon="mdi:chip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.status).conn_controller_status,
         choice_all_only=True,
@@ -247,14 +219,12 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     # CHOICE.All settings sensors
     BlancoUnitSensorEntityDescription(
         key="medium_carbonation_ratio",
-        icon="mdi:gas-cylinder",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).gbl_medium_wtr_ratio,
         choice_all_only=True,
     ),
     BlancoUnitSensorEntityDescription(
         key="classic_carbonation_ratio",
-        icon="mdi:gas-cylinder",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).gbl_classic_wtr_ratio,
         choice_all_only=True,
@@ -263,7 +233,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
         key="heating_setpoint",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        icon="mdi:thermometer-high",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).set_point_heating,
         choice_all_only=True,
@@ -271,7 +240,6 @@ SENSORS: tuple[BlancoUnitSensorEntityDescription, ...] = (
     BlancoUnitSensorEntityDescription(
         key="hot_water_calibration",
         device_class=SensorDeviceClass.VOLUME,
-        icon="mdi:water-thermometer",
         native_unit_of_measurement=UnitOfVolume.MILLILITERS,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda data: required(data.settings).calib_hot_wtr,
