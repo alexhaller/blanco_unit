@@ -43,7 +43,7 @@
       "error_device_unreachable": "Das Gerät ist nicht erreichbar. Stelle sicher, dass es eingeschaltet, in Bluetooth-Reichweite und nicht schon mit einer anderen App verbunden ist: {error}",
       "error_no_connection_slot": "Kein freier Bluetooth-Verbindungsplatz. Trenne ein anderes Bluetooth-Gerät vom Adapter oder Proxy oder füge einen Bluetooth-Proxy hinzu und versuche es dann erneut.",
       "error_device_not_responding": "Die Blanco Unit hat über Bluetooth nicht geantwortet, auch nicht nach erneutem Verbinden. Starte den Rechner neu, auf dem Home Assistant läuft (nur Home Assistant neu zu starten reicht nicht), oder starte den Bluetooth-Proxy neu und versuche es dann erneut. Hilft das nicht, starte die Blanco Unit neu.",
-      "error_connection": "Die Kommunikation mit dem Gerät ist fehlgeschlagen: {error}",
+      "error_connection": "Die Kommunikation mit dem Gerät ist fehlgeschlagen. Prüfe bei einem GATT-Fehler 133 auch die Geräte-PIN. Fehlerdetails: {error}",
       "error_unknown": "Die Verbindung zum Gerät ist fehlgeschlagen: {error}"
     },
     "abort": {
@@ -61,6 +61,9 @@
           "conf_mac": "MAC-Adresse",
           "conf_name": "Gerätename",
           "conf_pin": "PIN (5 Ziffern)"
+        },
+        "data_description": {
+          "conf_pin": "Gib die aktuelle Geräte-PIN ein. Probiere bei einer CHOICE.All mit unveränderter PIN die letzten fünf Ziffern der Geräteseriennummer. Der Servicecode in der BLANCO UNIT App ist ein separater Code."
         }
       },
       "reauth_confirm": {
@@ -70,6 +73,9 @@
           "conf_mac": "MAC-Adresse",
           "conf_name": "Gerätename",
           "conf_pin": "PIN (5 Ziffern)"
+        },
+        "data_description": {
+          "conf_pin": "Gib die aktuelle Geräte-PIN ein. Probiere bei einer CHOICE.All mit unveränderter PIN die letzten fünf Ziffern der Geräteseriennummer. Der Servicecode in der BLANCO UNIT App ist ein separater Code."
         }
       },
       "reconfigure": {
@@ -79,6 +85,9 @@
           "conf_mac": "MAC-Adresse",
           "conf_name": "Gerätename",
           "conf_pin": "PIN (5 Ziffern)"
+        },
+        "data_description": {
+          "conf_pin": "Gib die aktuelle Geräte-PIN ein. Probiere bei einer CHOICE.All mit unveränderter PIN die letzten fünf Ziffern der Geräteseriennummer. Der Servicecode in der BLANCO UNIT App ist ein separater Code."
         }
       },
       "choose": {

@@ -31,7 +31,7 @@ This integration allows you to:
 
 - **Home Assistant**: Version 2026.9.0 or newer
 - **Bluetooth**: Your Home Assistant instance must have Bluetooth support enabled
-- **Device PIN**: The 5-digit PIN code for your Blanco Unit (found in device documentation)
+- **Device PIN**: Use the current 5-digit device PIN. On a CHOICE.All with the original PIN, try the last five digits of the device serial number. The BLANCO UNIT app shows a separate service code. If you changed the PIN, enter the new one. For other models, consult the device documentation.
 
 ## Installation
 
@@ -500,6 +500,10 @@ automation:
 5. Restart Home Assistant's Bluetooth service
 
 ### Authentication Failed
+
+A CHOICE.All can drop the Bluetooth connection during PIN validation. If setup
+reports a GATT write failure (error 133), check the device PIN as well as the
+Bluetooth connection. The same Bluetooth error can have other causes.
 
 1. Verify you're using the correct 5-digit PIN
 2. The PIN should be exactly 5 digits (00000-99999)
