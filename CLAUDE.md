@@ -35,7 +35,7 @@ pytest tests -q -p no:respx -o asyncio_mode=auto -o asyncio_default_fixture_loop
 - pytest needs `requirements.test.txt` and does not run on Windows (`fcntl`); there, CI is the place where tests are verified. `hassfest` and the HACS check run in CI only.
 - **Requirements** in `manifest.json` stay empty as long as Home Assistant provides the libraries: a second pin can break the system. Add only a package that neither core nor a declared dependency installs.
 
-**Commits and releases.** Commit messages follow Conventional Commits. A push to `main` runs semantic-release: `feat` → minor, `fix` / `perf` / `revert` → patch, a breaking change → major; `docs`, `chore`, `refactor`, `style`, `test`, `build` and `ci` release nothing. Never edit `version` in `manifest.json` or `CHANGELOG.md` by hand.
+**Commits and releases.** Commit messages follow Conventional Commits. Release Please prepares a release PR with the changelog and manifest version. Merge it after the required checks pass to publish its `v` tag and GitHub release. Versioning follows Conventional Commits: `feat` → minor, `fix` / `perf` / `revert` → patch, a breaking change → major; `docs`, `chore`, `refactor`, `style`, `test`, `build` and `ci` release nothing. Never edit `version` in `manifest.json` or `CHANGELOG.md` by hand.
 
 **Home Assistant conventions.**
 
@@ -54,5 +54,5 @@ pytest tests -q -p no:respx -o asyncio_mode=auto -o asyncio_default_fixture_loop
 - **Random MAC support**: devices with randomized MAC are tracked by service UUID instead of address — `RANDOM_MAC_PLACEHOLDER` sentinel in config entry data signals this path
 - **Entity icons** live in `icons.json` by `translation_key`, never as `icon=` or `_attr_icon` in the code; `tests/test_icons.py` fails otherwise. Without an entry the icon of the device class applies
 - **Brand**: `custom_components/blanco_unit_ha/brand/icon.png` (256×256) + `brand/icon@2x.png` (512×512)
-- **Release workflow** is `release.yaml`: after semantic-release it also zips the integration as `blanco_unit_ha.zip`, signs it with sigstore (needs `id-token: write`) and uploads it to the GitHub release
+- **Release workflow** is `release.yaml`: after the release PR is merged it also zips the integration as `blanco_unit_ha.zip`, signs it with sigstore (needs `id-token: write`) and uploads it to the GitHub release
 - **`.releaserc.json`** `prepareCmd` path: `custom_components/blanco_unit_ha/manifest.json`

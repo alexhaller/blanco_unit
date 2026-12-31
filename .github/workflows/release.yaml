@@ -2,58 +2,75 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main]
+  workflow_dispatch:
+  # Recover a publication if an automated merge did not emit a push event.
+  schedule:
+    - cron: '27 4 * * *'
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       issues: write
       pull-requests: write
-      # required by the sigstore signing step below: without it the OIDC
-      # token is never issued and ACTIONS_ID_TOKEN_REQUEST_TOKEN stays unset
+    outputs:
+      pr: ${{ steps.release.outputs.pr }}
+      released: ${{ steps.release.outputs.release_created }}
+      sha: ${{ steps.release.outputs.sha }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - name: Prepare release PR or publish merged release
+        id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          target-branch: main
+
+  validate-release-pr:
+    needs: release
+    if: needs.release.outputs.pr != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Run the existing checks on the release branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ fromJSON(needs.release.outputs.pr).headBranchName }}
+        run: gh workflow run validate.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_BRANCH"
+
+  package:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          ref: ${{ needs.release.outputs.sha }}
           persist-credentials: false
-
-      - name: Semantic Release
-        id: semantic
-        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
-        with:
-          extra_plugins: |
-            @semantic-release/commit-analyzer
-            @semantic-release/release-notes-generator
-            @semantic-release/changelog
-            @semantic-release/exec
-            @semantic-release/git
-            conventional-changelog-conventionalcommits@^9
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build release zip
-        if: steps.semantic.outputs.new_release_published == 'true'
-        run: |
-          cd custom_components/blanco_unit_ha
-          zip blanco_unit_ha.zip -r ./
-
+      - name: Build integration zip
+        working-directory: custom_components/blanco_unit_ha
+        run: zip -qr "$RUNNER_TEMP/blanco_unit_ha.zip" .
       - name: Sign release package
-        if: steps.semantic.outputs.new_release_published == 'true'
         uses: sigstore/gh-action-sigstore-python@790bc6befb9d733738f18d8f895854b453640ec9 # v3.5.0
         with:
-          inputs: ${{ github.workspace }}/custom_components/blanco_unit_ha/blanco_unit_ha.zip
-
-      - name: Upload zip to release
-        if: steps.semantic.outputs.new_release_published == 'true'
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          tag_name: v${{ steps.semantic.outputs.new_release_version }}
-          files: ${{ github.workspace }}/custom_components/blanco_unit_ha/blanco_unit_ha.zip
+          inputs: ${{ runner.temp }}/blanco_unit_ha.zip
+          release-signing-artifacts: false
+      - name: Attach the package and its signature to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+            "$RUNNER_TEMP/blanco_unit_ha.zip" "$RUNNER_TEMP/blanco_unit_ha.zip.sigstore.json"

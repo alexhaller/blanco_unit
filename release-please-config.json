@@ -1,0 +1,34 @@
+{
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "bootstrap-sha": "873aca12e5aa7993d3191762b22b79b76c812aea",
+  "changelog-sections": [
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance Improvements"
+    },
+    {
+      "type": "revert",
+      "section": "Reverts"
+    }
+  ],
+  "packages": {
+    ".": {
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "custom_components/blanco_unit_ha/manifest.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    }
+  }
+}
